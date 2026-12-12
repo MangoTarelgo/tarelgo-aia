@@ -183,7 +183,7 @@ print("discovery & load")
 manager.startup()
 discovered = manager.discover()
 ok_disc = {r["name"]: r["ok"] for r in discovered}
-check("discover: 13 bundled manifests found", len(discovered) == 13,
+check("discover: 16 bundled manifests found", len(discovered) == 16,
       ", ".join(sorted(ok_disc)))
 
 manager.set_config_values("net-doctor", {"hosts": "127.0.0.1"})

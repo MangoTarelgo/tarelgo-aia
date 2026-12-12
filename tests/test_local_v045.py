@@ -212,7 +212,7 @@ except spec_mod.PluginSpecError as exc:
 print("discovery & load")
 manager.startup()
 discovered = manager.discover()
-check("discover: 13 bundled manifests found", len(discovered) == 13,
+check("discover: 16 bundled manifests found", len(discovered) == 16,
       ", ".join(sorted(r["name"] for r in discovered)))
 NEW = ["mcp-bridge", "tarelgo-logs"]
 for name in NEW:

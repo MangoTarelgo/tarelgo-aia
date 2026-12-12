@@ -11,7 +11,7 @@ INSTALL_DIR="${AIA_INSTALL_DIR:-}"
 PORT="${AIA_PORT:-}" # Может быть пустым, определится ниже
 
 # ─── Colors ────────────────────────────────────────────────────
-G='\033[0;32m'; Y='\033[1;33m'; R='\033[0;31m'; C='\033[0;36m'; N='\033[0m'
+G=$'\033[0;32m'; Y=$'\033[1;33m'; R=$'\033[0;31m'; C=$'\033[0;36m'; N=$'\033[0m'
 log()  { echo -e "${G}▶${N} $*"; }
 warn() { echo -e "${Y}⚠${N} $*"; }
 err()  { echo -e "${R}✖${N} $*" >&2; }
@@ -188,9 +188,13 @@ choose_port() {
     exit 1
   fi
 
-  # 7. Check if port is in use (optional warning)
+  # 7. Check if port is in use
   if command -v ss >/dev/null 2>&1 && ss -tuln 2>/dev/null | grep -q ":$PORT "; then
-    warn "Port $PORT appears to be in use by another process. The service may fail to start."
+    if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+      log "Port $PORT is in use (likely by $SERVICE_NAME itself — OK)"
+    else
+      warn "Port $PORT appears to be in use by another process."
+    fi
   fi
 }
 
@@ -214,7 +218,7 @@ check_prereqs() {
   fi
 
   if python3 -c "import sys; sys.exit(0 if sys.version_info >= (3,10) else 1)"; then
-    log "Python $(python3 -c 'import sys;print(f\"{sys.version_info.major}.{sys.version_info.minor}\")') OK"
+    log "Python $(python3 -c 'import sys;print(f"{sys.version_info.major}.{sys.version_info.minor}")') OK"
   else
     err "Python 3.10+ required"
     exit 1

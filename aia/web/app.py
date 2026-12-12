@@ -26,7 +26,7 @@ app = FastAPI(title="TarelGo AIA", version=config.VERSION,
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 PANEL = "/" + config.ADMIN_PATH
-PUBLIC_PATHS = {"/health", "/static", "/favicon.ico"}
+PUBLIC_PATHS = {"/health", "/static", "/favicon.ico", "/ingest"}
 
 
 # ------------------------------------------------------------------ helpers
@@ -285,7 +285,7 @@ def _shutdown():
 
 
 # ------------------------------------------------------------------ routers
-from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins  # noqa: E402
+from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest  # noqa: E402
 
 prefix = PANEL
 app.include_router(routes_auth.router, prefix=prefix)
@@ -295,3 +295,6 @@ app.include_router(routes_tasks.router, prefix=prefix)
 app.include_router(routes_ops.router, prefix=prefix)
 app.include_router(routes_chat.router, prefix=prefix)
 app.include_router(routes_plugins.router, prefix=prefix)
+# v0.5.0: the public ingest door lives OUTSIDE the hidden panel — one
+# token-gated endpoint that forwards inbound webhooks to plugin hooks.
+app.include_router(routes_ingest.router)

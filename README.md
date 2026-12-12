@@ -148,16 +148,26 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   Verdict application is serialized — two transports racing on the same
   approval cannot double-execute the tree. An unanswered approval expires
   and counts as **REJECT**.
-- **Plugins (API 1.3)** — manifest-driven (`plugin.yaml`),
+- **Plugins (API 1.4)** — manifest-driven (`plugin.yaml`),
   capability-scoped (network / secrets / fs / config / approvals / tasks /
-  pride), with admin-editable settings (+ hover `tip:` per field),
+  pride / ingest), with admin-editable settings (+ hover `tip:` per field),
   hook-based lifecycle (`on_load`, `on_unload`, `on_error`), hard timeouts
   with a *degraded* flag: a hung or crashing plugin can never take the
-  kernel down. Nine bundled plugins ship in `plugins/`:
+  kernel down. API 1.4 adds the **ingest door**: one public, token-gated
+  `POST /ingest/<plugin>` endpoint hands inbound webhooks to a plugin's
+  `on_ingest` hook (body cap + per-plugin daily cap included). Thirteen
+  bundled plugins ship in `plugins/`:
+  - **`notify-hub` (TarelGo Notify Hub)** — one queued dispatcher for
+    Telegram, Discord, email (SMTP) and Discourse personal messages:
+    trees call `notify_send` and the hub does dedupe, queueing in SQLite,
+    delivery on a worker thread, retries with backoff, honest per-message
+    status and `notify_status` stats for patrol trees. Channels are
+    admin-configured in the Fernet-encrypted `channels_json` secret.
   - `net-doctor` (v0.4.4) — the network doctor: DNS + TCP + TLS probes
     (certificate expiry days), system-vs-public resolver cross-check,
     LLM API liveness (a keyless 401 still proves the link); one
-    `net_report` action is a whole patrol task.
+    `net_report` action is a whole patrol task. Pair `net_report` with
+    `notify_send` and the patrol reports straight into your chat.
   - `tarelgo-logs` (v1.1) — TarelGo Logs: structured JSONL event log in
     the kernel-jailed data dir (levels, tags, agent, run), rotated;
     trees write milestones with `log_event` / `log_mark` and read them
@@ -188,6 +198,26 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     is attributed to its chat user in the journal. The Telegram setup
     wizard: paste the BotFather token, press Start in the bot — chat_id and
     allowed users are captured automatically. No curl, no terminal.
+  - `webhook-hub` — the universal inbound receiver: admin-defined hooks
+    (`hooks_json` secret) with optional HMAC verification, IP allowlists,
+    per-hook hourly caps and duplicate suppression; mode `log` journals
+    the delivery, mode `task` submits a REAL kernel task with the payload
+    injected (`{{hook_json}}` / `{{hook_raw}}` / `{{hook_ip}}` /
+    `{{hook_id}}`). `hub_tail` reads the journal back into trees.
+  - `discourse-bridge` — maximum Discourse: verified webhooks IN
+    (X-Discourse-Event-Signature, dedupe by event id, category/keyword
+    watch filters, an optional reaction task with `{{topic_id}} /
+    {{topic_title}} / {{topic_url}} / {{post_raw}} / {{username}}`
+    injected) and reads OUT (`discourse_latest`, `discourse_search`,
+    `discourse_topic`, `discourse_digest` -> `{discourse.*}`). The write
+    side stays where it belongs: the kernel's `discourse_post_reply`
+    (idempotency, HITL propose-mode, 429 respect).
+  - `telegram-link` — the full assistant bot: `/status` (approvals + the
+    pride roster), `/task <id>`, `/ask` (a REAL task drafts the answer
+    into your chat), `/remind HH:MM|+30m <text>` (persisted, fired by the
+    poller), `/approvals` + `approve <id>` / `reject <id>` HITL verdicts.
+    Long polling, no open ports. One token, one poller: enable EITHER
+    telegram-link OR telegram-approval per bot token.
   - `example-hello` (ships disabled) — the minimal reference skeleton.
 - **Interface** — the sidebar is ordered by daily usage (Connects → Tasks →
   Pride → Patrol → Journal → Events → Chat → Plugins → Cleanup → Settings →

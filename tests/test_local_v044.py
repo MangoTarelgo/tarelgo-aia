@@ -161,8 +161,8 @@ from aia.engine import actions, tree  # noqa: E402
 from aia.plugins import manager, spec as spec_mod  # noqa: E402
 
 check("config: VERSION is 0.4.5 or later", tuple(int(x) for x in config.VERSION.split(".")) >= (0, 4, 5), config.VERSION)
-check("config: plugin api is 1.3",
-      config.PLUGIN_API_VERSION == "1.3", config.PLUGIN_API_VERSION)
+check("config: plugin api is 1.4",
+      config.PLUGIN_API_VERSION == "1.4", config.PLUGIN_API_VERSION)
 
 NEW = ["net-doctor", "tarelgo-logs"]
 ALL9 = ["example-hello", "telegram-approval", "discord-approval",
@@ -183,7 +183,7 @@ print("discovery & load")
 manager.startup()
 discovered = manager.discover()
 ok_disc = {r["name"]: r["ok"] for r in discovered}
-check("discover: 9 bundled manifests found", len(discovered) == 9,
+check("discover: 13 bundled manifests found", len(discovered) == 13,
       ", ".join(sorted(ok_disc)))
 
 manager.set_config_values("net-doctor", {"hosts": "127.0.0.1"})

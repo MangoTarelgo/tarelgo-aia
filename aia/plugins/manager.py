@@ -13,6 +13,7 @@ Design rules (v0.3.0, "thin kernel, thick plugins"):
 """
 import importlib.util
 import json
+import secrets as pysecrets
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -288,6 +289,47 @@ class PluginManager:
             return [a["name"] for a in json.loads(row["actions"] or "[]")]
         except ValueError:
             return []
+
+    def _perm_flag(self, name: str, flag: str) -> bool:
+        row = db.one("SELECT permissions FROM plugins WHERE name=?", [name])
+        if not row:
+            return False
+        try:
+            return bool(json.loads(row["permissions"] or "{}").get(flag))
+        except ValueError:
+            return False
+
+    # ------------------------------------------------------- ingest (1.4)
+    def ingest_key(self, name: str, rotate: bool = False) -> str:
+        """Per-plugin bearer key for the public /ingest/<name> door (API 1.4).
+        Generated on first use, Fernet-encrypted at rest; only plugins whose
+        manifest declares permissions.ingest get one. The admin copies the
+        full webhook URL from the Plugins page."""
+        if not self._perm_flag(name, "ingest"):
+            raise ValueError(f"plugin '{name}' has no ingest permission")
+        kv = f"ingest_key:{name}"
+        if not rotate:
+            token = db.kv_get(kv)
+            if token:
+                return crypto.decrypt(token)
+        key = pysecrets.token_urlsafe(24)
+        db.kv_set(kv, crypto.encrypt(key))
+        return key
+
+    def ingest(self, name: str, event: dict) -> tuple[bool, str]:
+        """Deliver one inbound webhook to the plugin's on_ingest hook
+        (API 1.4). Runs on the shared plugin worker pool with the hook
+        timeout; a hung or crashing hook degrades the plugin — never the
+        kernel. Returns (ok, detail)."""
+        plugin = self._loaded.get(name)
+        if plugin is None:
+            return False, "plugin is not loaded"
+        if not plugin.spec["permissions"].get("ingest"):
+            return False, "plugin has no ingest permission"
+        err = self._call_hook(plugin, "on_ingest", plugin.ctx, event)
+        if err:
+            return False, err
+        return True, "accepted"
 
     # ------------------------------------------------------------ queries
     def known_action(self, name: str) -> str | None:

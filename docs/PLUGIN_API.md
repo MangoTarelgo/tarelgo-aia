@@ -1,10 +1,10 @@
-# TarelGo AIA — Plugin API 1.3
+# TarelGo AIA — Plugin API 1.4
 
 Thin kernel, thick plugins. A plugin adds **action types** to Action Trees,
 **hooks** to the lifecycle, and gets **scoped capabilities** (network /
-secrets / fs / config / approvals / tasks / pride) through one context
-object. The kernel never depends on any plugin; a hung or crashing plugin
-is flagged *degraded* and can never take the kernel down.
+secrets / fs / config / approvals / tasks / pride / ingest) through one
+context object. The kernel never depends on any plugin; a hung or crashing
+plugin is flagged *degraded* and can never take the kernel down.
 
 1.1 adds `permissions.config` (admin-editable settings) and the
 `approvals` transport capability for HITL verdicts from chat.
@@ -15,6 +15,11 @@ the field on the Plugins page (used by both official packs since v1.1.0).
 `ctx.tasks_status()`; `permissions.pride` unlocks `ctx.pride_list()` (the
 read-only roster). This is what let the Pro MCP gateway grow past
 approvals — see its `allow_task_submit` gate for the admin-side switch.
+1.4 (v0.5.0) adds `permissions.ingest`: the plugin receives INBOUND
+webhooks on the kernel's public `/ingest/<name>` door through the new
+`on_ingest` hook — the receiving half of every integration (Discourse,
+GitHub, generic hubs), while `ctx.http()` and connectors stay the sending
+half.
 
 ## 1. Layout
 
@@ -46,6 +51,7 @@ permissions:               # declarative capabilities
   approvals: false         # HITL transport: list/resolve pending verdicts
   tasks: false             # API 1.3: create kernel tasks + read their runs
   pride: false             # API 1.3: read the pride roster (agents)
+  ingest: false            # API 1.4: receive inbound webhooks (on_ingest)
   config:                  # admin-editable settings on the Plugins page
     - {key: chat_id, title: "Chat to serve", default: "", tip: "Numeric chat id; groups are negative (e.g. -100123...)"}
 actions:
@@ -70,6 +76,7 @@ and must answer within `AIA_PLUGIN_HOOK_TIMEOUT` (default 15 s):
 | `on_load(ctx)` | after import + action registration, before serving |
 | `on_unload(ctx)` | on disable/shutdown; registration is already rolled back |
 | `on_error(ctx, info)` | best-effort notification when an action crashes |
+| `on_ingest(ctx, event)` | API 1.4: one inbound webhook delivery (needs `permissions.ingest`) |
 
 A hook that times out or raises marks the plugin **degraded** (amber badge
 on the Plugins page) — the kernel keeps running.
@@ -104,6 +111,39 @@ Action node in a tree:
 `{text}` placeholders are replaced by `run_ctx["llm_output"]` the same way
 kernel publish actions do it — that part is your responsibility.
 
+## 4-bis. The ingest door (API 1.4)
+
+A plugin declaring `permissions.ingest: true` and defining
+`on_ingest(ctx, event)` gets an inbound webhook address:
+
+    POST /ingest/<plugin-name>            Authorization: Bearer <key>
+    POST /ingest/<plugin-name>?key=<key>  (copy-paste variant)
+
+The full URL with the per-plugin key is shown on the Plugins page the
+moment a manifest declares ingest. The kernel door guarantees, in order:
+
+- `404` — unknown plugin, disabled plugin, or no ingest permission
+  (nothing leaks);
+- `403` — bad bearer key (per-plugin key, generated on first display,
+  Fernet-encrypted at rest);
+- `413` — body above `AIA_PLUGIN_INGEST_BODY_CAP` (default 64 KB);
+- `429` — the plugin's daily delivery cap `AIA_PLUGIN_INGESTS_PER_DAY`
+  (default 500) is exhausted;
+- `200 {ok: true}` — the hook accepted the event;
+- `500 {ok: false, error}` — the hook raised or timed out. Callers like
+  Discourse retry on non-2xx, so a transient plugin outage never eats a
+  webhook silently.
+
+The `event` dict carries: `plugin`, `ts`, `ip` (client), `headers`
+(lowercased, values capped), `query`, `json` (parsed body when it is
+valid JSON, else `None`) and `raw_text` (raw body). The hook runs on the
+shared plugin worker pool with the standard hook timeout — raise to
+reject a delivery (signature mismatch, unknown hook id, rate cap), return
+to accept it. Integration-specific verification (Discourse
+`X-Discourse-Event-Signature`, GitHub `X-Hub-Signature-256`, IP
+allowlists, per-hook rate caps, dedupe) belongs IN the plugin — see the
+bundled `webhook-hub` and `discourse-bridge` as reference implementations.
+
 ## 5. Capabilities (PluginContext)
 
 | Call | Gate |
@@ -123,7 +163,9 @@ kernel publish actions do it — that part is your responsibility.
 the provided capabilities and make misuse loud and auditable; they are not
 a defense against deliberately hostile code. Rule: install only plugins you
 have read or trust, and read `plugin.yaml` before enabling — the Plugins
-page shows the declared permissions of everything you enable.
+page shows the declared permissions of everything you enable. The ingest
+door is part of the same posture: one token-gated endpoint, caps on body
+and rate, and every rejection lands in the event bell.
 
 ## 6. HITL: `wait_approval` (core)
 
@@ -160,6 +202,8 @@ serialized into `runs.state`, and a pending approval row is created.
   disabled") — nothing crashes, nothing runs half-prepared.
 - Uninstalling a plugin folder leaves old runs readable: their traces are
   stored data, not live trees.
+- An ingest key survives disable/enable cycles; deleting the plugin's kv
+  keys (Cleanup) rotates it on the next Plugins-page visit.
 - `api` is a hard gate: a plugin demanding `>=2.0` refuses to load on a
   1.x kernel instead of misbehaving. The bundled transport plugins demand
   `>=1.2` since pack v1.1.0 (they declare config tooltips); a plugin built
@@ -177,4 +221,8 @@ structured results into run variables), `text-guard`, `searxng-search` and
 `files-io` (the v0.4.3 free pack: config forms, secrets and the fs jail in
 action), `net-doctor` and `tarelgo-logs` (the v0.4.4 free pack: own-socket
 probes against admin-configured targets, rotated JSONL records in the fs
-jail; v1.1 adds the `log_digest` -> Discourse report).
+jail; v1.1 adds the `log_digest` -> Discourse report), and the v0.5.0
+Wave A pack: `notify-hub` (the queued notification dispatcher),
+`webhook-hub` and `discourse-bridge` (the two ingest-door reference
+implementations) and `telegram-link` (the assistant bot built on the
+task/pride/approvals hooks).

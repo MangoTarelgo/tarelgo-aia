@@ -156,9 +156,9 @@ from aia.engine import actions, tree  # noqa: E402
 from aia.plugins import manager, spec as spec_mod  # noqa: E402
 from aia.plugins.context import PermissionDenied, PluginContext  # noqa: E402
 
-check("config: VERSION is 0.4.5", config.VERSION == "0.4.5", config.VERSION)
-check("config: plugin api is 1.3",
-      config.PLUGIN_API_VERSION == "1.3", config.PLUGIN_API_VERSION)
+check("config: VERSION is 0.5.0 or later", tuple(int(x) for x in config.VERSION.split(".")) >= (0, 5, 0), config.VERSION)
+check("config: plugin api is 1.4",
+      config.PLUGIN_API_VERSION == "1.4", config.PLUGIN_API_VERSION)
 check("config: task cap env honored",
       config.PLUGIN_TASKS_PER_DAY == 6, str(config.PLUGIN_TASKS_PER_DAY))
 check("config: task name cap constant",
@@ -212,7 +212,7 @@ except spec_mod.PluginSpecError as exc:
 print("discovery & load")
 manager.startup()
 discovered = manager.discover()
-check("discover: 9 bundled manifests found", len(discovered) == 9,
+check("discover: 13 bundled manifests found", len(discovered) == 13,
       ", ".join(sorted(r["name"] for r in discovered)))
 NEW = ["mcp-bridge", "tarelgo-logs"]
 for name in NEW:

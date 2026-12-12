@@ -39,7 +39,10 @@
           net: <span class="mono small">{{ p.perms.network | join(', ') if p.perms.network else 'none' }}</span><br>
           secrets: <span class="mono small">{{ p.perms.secrets | join(', ') if p.perms.secrets else 'none' }}</span><br>
           fs: <span class="mono small">{{ 'yes' if p.perms.fs else 'no' }}</span><br>
-          approvals: <span class="mono small">{{ 'yes — can resolve HITL verdicts' if p.perms.approvals else 'no' }}</span>
+          approvals: <span class="mono small">{{ 'yes — can resolve HITL verdicts' if p.perms.approvals else 'no' }}</span><br>
+          tasks: <span class="mono small">{{ 'yes — can submit real tasks' if p.perms.tasks else 'no' }}</span><br>
+          pride: <span class="mono small">{{ 'yes — reads the roster' if p.perms.pride else 'no' }}</span><br>
+          ingest: <span class="mono small">{{ 'yes — receives webhooks' if p.perms.ingest else 'no' }}</span>
         </td>
         <td>
           <form method="post" action="{{ panel }}/plugins/{{ p.row.name }}/{{ 'disable' if p.row.enabled else 'enable' }}" class="row-form">
@@ -81,6 +84,14 @@
             {% endfor %}
             <button class="btn ghost">Save config</button>
           </form>
+        </td>
+      </tr>
+      {% endif %}
+      {% if p.ingest_url %}
+      <tr>
+        <td colspan="6">
+          <div class="small muted">Inbound webhook URL (Plugin API 1.4): POST JSON here with this bearer key — the kernel authenticates, caps the body and the daily rate, then hands the event to this plugin's <span class="mono">on_ingest</span> hook. Copy-paste it into the external service's webhook settings (Discourse, GitHub, generic hubs). Keep it secret: anyone holding the URL can post to this plugin.</div>
+          <input class="mono small" style="width:100%" readonly value="{{ p.ingest_url }}" onclick="this.select()">
         </td>
       </tr>
       {% endif %}

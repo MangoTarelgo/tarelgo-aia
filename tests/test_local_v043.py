@@ -228,7 +228,7 @@ from aia.plugins import manager, spec as spec_mod  # noqa: E402
 
 check("config: VERSION is 0.4.5 or later", tuple(int(x) for x in config.VERSION.split(".")) >= (0, 4, 5), config.VERSION)
 check("config: no new dependencies needed (plugin api unchanged)",
-      config.PLUGIN_API_VERSION == "1.3", config.PLUGIN_API_VERSION)
+      config.PLUGIN_API_VERSION == "1.4", config.PLUGIN_API_VERSION)
 
 NEW = ["mcp-bridge", "text-guard", "searxng-search", "files-io"]
 
@@ -248,7 +248,7 @@ discovered = manager.discover()
 ok_disc = {r["name"]: r["ok"] for r in discovered}
 for name in NEW:
     check(f"discover: {name} ok", ok_disc.get(name) is False or ok_disc.get(name), "")
-check("discover: 9 bundled manifests found", len(discovered) == 9,
+check("discover: 13 bundled manifests found", len(discovered) == 13,
       ", ".join(sorted(ok_disc)))
 
 # configure before enable so on_load logs success, not a warning

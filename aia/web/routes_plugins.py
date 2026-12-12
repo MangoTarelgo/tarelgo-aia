@@ -31,7 +31,7 @@ BADGE = {"loaded": "green", "degraded": "amber", "error": "red",
 TG_SETUP = "telegram-approval"   # the only plugin the wizard configures
 
 
-def _plugin_rows(sort: str = "created", d: str = "desc") -> list[dict]:
+def _plugin_rows(request: Request, sort: str = "created", d: str = "desc") -> list[dict]:
     # v0.4.0: sortable plugin table; default = newest discovery first.
     cols = {
         "name": "name COLLATE NOCASE",
@@ -72,15 +72,29 @@ def _plugin_rows(sort: str = "created", d: str = "desc") -> list[dict]:
             "config": config_keys,
             "badge": BADGE.get(r["status"], "grey"),
             "loaded": manager.is_loaded(r["name"]),
+            "ingest_url": _ingest_url(request, r, perms),
         })
     return out
+
+
+def _ingest_url(request: Request, row, perms: dict) -> str:
+    """Full copy-paste webhook URL for plugins that declare ingest (API 1.4).
+    Empty for everyone else. The key is generated on first display and stays
+    stable until the admin deletes it with the Cleanup tools."""
+    if not perms.get("ingest") or row["status"] == "error":
+        return ""
+    try:
+        base = config.INGEST_PUBLIC_BASE or str(request.base_url).rstrip("/")
+        return f"{base}/ingest/{row['name']}?key={manager.ingest_key(row['name'])}"
+    except (ValueError, RuntimeError):
+        return ""
 
 
 @router.get("/plugins")
 def plugins_page(request: Request):
     sort, d = sort_args(request, {"name", "version", "status", "created"}, "created")
     return render(request, "plugins.html", {
-        "rows": _plugin_rows(sort, d),
+        "rows": _plugin_rows(request, sort, d),
         "plugins_on": config.PLUGINS_ON,
         "plugins_dir": str(config.PLUGINS_DIR),
         "api_version": config.PLUGIN_API_VERSION,

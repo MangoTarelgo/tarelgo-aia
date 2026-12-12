@@ -4,6 +4,86 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.5.0] — 2026-12-13
+
+### Added
+
+- **Plugin API 1.4 (kernel) — the ingest door.** One public, token-gated
+  endpoint `POST /ingest/<plugin-name>` hands INBOUND webhooks to a
+  plugin's `on_ingest(ctx, event)` hook — the receiving half of every
+  integration (Discourse, GitHub, generic hubs). The kernel door
+  guarantees the order: 404 (unknown/disabled/no-permission, nothing
+  leaks), 403 (bad per-plugin bearer key, Fernet-encrypted at rest and
+  copy-pasteable as a full URL on the Plugins page), 413 (body above
+  `AIA_PLUGIN_INGEST_BODY_CAP`, default 64 KB), 429 (per-plugin daily cap
+  `AIA_PLUGIN_INGESTS_PER_DAY`, default 500), 200 accepted, 500 failed —
+  callers like Discourse retry on non-2xx, so a transient plugin outage
+  never eats a webhook silently. The event dict carries ip, lowercased
+  headers, query, parsed JSON and raw text; the hook runs on the shared
+  plugin worker pool with the standard timeout, and every rejection lands
+  in the event bell.
+- **notify-hub plugin (free) — TarelGo Notify Hub.** The pride's single
+  notification dispatcher: trees call `notify_send` and the hub does
+  dedupe (24 h window), queueing in SQLite inside the fs-jailed data dir,
+  delivery on a worker thread, retries with growing backoff, failure
+  parking with the error in the queue DB, and `notify_status` stats for
+  patrol trees. Four channel types, admin-configured in the
+  Fernet-encrypted `channels_json` secret: telegram (self-hosted Bot API
+  supported), discord (incoming webhook), smtp (starttls/ssl/plain) and
+  discourse (personal messages through the admin API key). A slow relay
+  never stalls a run — delivery is asynchronous by design.
+- **webhook-hub plugin (free) — the universal inbound receiver.** Admin-
+  defined hooks in the `hooks_json` secret, each with optional HMAC-SHA256
+  verification (`x-hub-signature-256` or a custom header), IP allowlists
+  (CIDR), a per-hook hourly cap and duplicate suppression (identical body
+  within 1 h — GitHub retries). Mode `log` journals the delivery into the
+  fs jail (`ingested.jsonl`); mode `task` submits a REAL kernel task via
+  the API 1.3 hook with the payload injected into the tree
+  (`{{hook_json}}` / `{{hook_raw}}` / `{{hook_ip}}` / `{{hook_id}}`).
+  `hub_tail` reads the journal back into `{hub.events}` for digest trees.
+- **discourse-bridge plugin (free) — maximum Discourse, inbound half.**
+  Verified Discourse webhooks IN (X-Discourse-Event-Signature HMAC,
+  dedupe by event id over 24 h, category allowlist + keyword watchlist,
+  every delivery journaled and rotated) and reads OUT:
+  `discourse_latest`, `discourse_search`, `discourse_topic` (HTML stripped
+  into `{discourse.text}`) and `discourse_digest` (fresh topics over a
+  window, size-capped). A watch hit can trigger a REAL reaction task with
+  `{{topic_id}} / {{topic_title}} / {{topic_url}} / {{post_raw}} /
+  {{username}}` injected — the flagship chain composes kernel actions:
+  read -> think -> wait_approval -> discourse_post_reply. The write side
+  stays in the kernel where the idempotency and HITL guards live.
+- **telegram-link plugin (free) — the full assistant bot.** Long polling
+  (no webhook, no open ports) against `AIA_TG_API_BASE` (self-hosted Bot
+  API servers supported). Commands: `/status` (pending approvals + the
+  pride roster via the API 1.3 hooks), `/approvals` (full drafts),
+  `approve <id>` / `reject <id>` HITL verdicts attributed
+  `telegram:<uid>`, `/task <id>` (last runs), `/ask <question>` (a REAL
+  task drafts the answer into the chat; `ask_tree_json` overrides the
+  built-in generate_text -> tl_send chain), `/remind HH:MM | +30m | +2h
+  <text>` (persisted in the fs jail, fired by the poller). One token,
+  one poller: enabling both telegram-link and telegram-approval on the
+  same token is detected (409 Conflict) and explained in the bell — the
+  kernel stays healthy either way.
+- Tests: `tests/test_local_v050.py` — 86 checks, ALL GREEN: the ingest
+  door against the real TestClient app (auth, caps, disabled-plugin
+  semantics, honest 5xx), webhook-hub (HMAC valid/invalid, allowlists,
+  hourly caps, dedupe, task mode with REAL runs and placeholder
+  injection), discourse-bridge (signature verification, duplicate
+  suppression, keyword watch -> reaction task, latest/search/topic/digest
+  against a stub forum), notify-hub (all four channels against Bot API /
+  Discord / SMTP-fake / Discourse-PM stubs, dedupe, retry rounds, queue
+  cap, stats), telegram-link (every command, reminder firing, /ask end to
+  end, and the full HITL announce -> approve -> resumed-tree chain).
+  Historical suites synced (version line, Plugin API 1.4, 13 manifests).
+
+### Changed
+
+- README: the bundled plugin map now lists thirteen plugins with the
+  Wave A additions and their composition patterns; docs/PLUGIN_API.md
+  documents the 1.4 surface (the `on_ingest` hook, the door semantics,
+  the trust-model posture); the Plugins page shows the copy-paste ingest
+  URL for ingest plugins and the full tasks/pride/ingest permission lines.
+
 ## [0.4.5] — 2026-12-12
 
 ### Added

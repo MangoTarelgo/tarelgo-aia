@@ -4,6 +4,84 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.1] — 2026-12-14
+
+### Added — Wave S2: the security wave's second layer (all default ON, free)
+
+- **`security-audit` v1.0** — the flight recorder. Subscribes to the
+  kernel event bus and appends one JSON line per event to
+  `data/plugins/security-audit/audit.jsonl` (`{ts, seq, event, data}`,
+  the stable v1 bus envelope). The `security` scope (default) records
+  blocked/failed LLM and tool calls, the full HITL approval trail
+  (requested/granted/denied), plugin failures and the `custom.*` findings
+  of the bundled security plugins; the `all` scope (applied on reload)
+  additionally records every started/finished call and agent message.
+  Size rotation (`max_mb`, default 20) with bounded retention
+  (`keep_rotations`, default 5). It decides nothing — pure observation,
+  fail-closed by manifest, zero network, zero new dependencies.
+- **`dlp-redaction` v1.0** — data-loss prevention on four screening
+  surfaces: LLM input (prompt + kernel-marked untrusted chunks), LLM
+  output (the draft before it flows into publish actions), rendered tool
+  params (the publish path) and tool results (the read path, e.g. a
+  read `.env`). High-precision secret families (private keys, AWS keys,
+  `sk-` API keys, GitHub/Slack/Google/Telegram tokens, JWTs, bearer
+  headers, password fields) plus opt-in PII (`families: secrets,pii`
+  adds emails and Luhn-verified bank cards — version numbers stay clean).
+  Modes: `observe` (default — find, mark `meta.security.dlp`, emit
+  `custom.dlp.finding`, change nothing), `protect` (redact secrets in
+  untrusted input / output / params / results; the admin prompt is only
+  scanned), `strict` (redact secrets+PII on every surface, including the
+  prompt, and BLOCK any payload at/above `block_threshold` — a dump, not
+  a leak). The system prompt is never modified; `wait_approval` and
+  approved reruns always pass. Fail-closed, zero network.
+- **`resource-limiter` v1.0** — the OWASP LLM10 (Unbounded Consumption)
+  governor: per-run budgets keyed `source:run_id` for LLM calls, tool
+  calls and tokens. Tokens are estimated BEFORE each call (chars/4 over
+  prompt + system + untrusted — a huge request is caught before it is
+  paid for) and RECONCILED from the real usage the kernel emits on
+  `llm.call.finished` (no double counting; blocked/failed calls keep
+  their estimate — a limiter may over-count, never under-count). An
+  optional global `daily_token_budget` rides the kernel kv store
+  (`limiter:daily:<date>`) — it survives restarts and covers ALL runs
+  together. Overflow policy: `flag` mode (default) MARKS LLM overflows
+  (an LLM call cannot pause) and HALTs the next tool call for a human
+  "approve to continue" — each approval lifts the caps by
+  `grace_tool_calls`; after `max_continuations` (default 2) approvals the
+  next overflow is BLOCKED even in flag mode. `block` mode refuses
+  outright. `wait_approval` is free; the kernel's internal security
+  traffic (`meta["_internal"]`) bypasses hooks and is never counted.
+  Every overflow emits `custom.limiter.exceeded` for the audit journal.
+  Fail-closed, zero network.
+
+### Compatibility
+
+- Kernel unchanged from 0.6.0 (Plugin API 2.0); the three Wave S2
+  plugins are new bundled packages (17 → 20).
+- All three ship `default_on` with zero-behavior-change defaults
+  (`security-audit` observes, `dlp-redaction` observes,
+  `resource-limiter` budgets sit above normal workloads), so existing
+  agents, trees and v0.4.3+ plugins keep running without edits.
+- The v0.6.0 suite re-run on the new build fails only on its two
+  era-pinned checks (version string, plugin count) — no regressions
+  (asserted by `tests/test_local_v061.py` itself).
+
+### Tests
+
+`tests/test_local_v061.py` — **97 checks, ALL GREEN**: manifests (the
+Wave S2 trio parse, their permissions/events/failure policies, chain
+order guard < limiter < dlp, default_on auto-enable), the audit journal
+(line shape, scope filtering, scope=all on reload, size rotation +
+pruning), the dlp detector families (incl. Luhn gating and the PII
+opt-in), the dlp policy through every hook (observe/protect/strict,
+dump blocking, wait_approval and approved reruns), the limiter
+(counting, estimate→real reconciliation, flag-mark vs halt, the grace
+lift, bounded continuations, block mode, the daily budget,
+wait_approval), integration under the real kernel (`providers.ask`
+counting, `run_action` redaction and refusal, a REAL run pausing on its
+tool budget and finishing ok after the approval, a strict-dlp leaking
+run failing), the audit trail capture, and the v0.6.0 regression
+(expected era-pin failures only).
+
 ## [0.6.0] — 2026-12-14
 
 ### Added — the security kernel (Plugin API 2.0)

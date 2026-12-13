@@ -157,7 +157,7 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   `POST /ingest/<plugin>` endpoint hands inbound webhooks to a plugin's
   `on_ingest` hook (body cap + per-plugin daily cap included). API 2.0
   adds the **security extension points** (decision hooks, event bus,
-  data provenance, a failure policy per plugin). Seventeen bundled
+  data provenance, a failure policy per plugin). Twenty bundled
   plugins ship in `plugins/`:
   - **`prompt-injection-guard` (v0.6.0, default ON, free)** — the agent's
     immune system against indirect prompt injection (OWASP LLM01/02/07):
@@ -170,6 +170,28 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     before any draft flows into publish actions. Fail-closed: a crashed
     guard blocks instead of letting data through. Zero network for the
     base layers.
+  - **`security-audit` (v0.6.1, default ON, free)** — the flight
+    recorder: subscribes to the kernel event bus and keeps an append-only
+    JSONL journal (`data/plugins/security-audit/audit.jsonl`) of every
+    security-relevant decision — blocked/failed calls, the full HITL
+    approval trail, plugin failures and the `custom.*` findings of the
+    other security plugins; size rotation + bounded retention; a `scope`
+    switch from `security` to `all` records every call and message.
+  - **`dlp-redaction` (v0.6.1, default ON, free)** — data-loss
+    prevention on all four screening surfaces (LLM input + untrusted
+    chunks, LLM output, rendered tool params, tool results): high-precision
+    secret detectors (private keys, AWS/Google/Slack/GitHub/Telegram
+    tokens, JWTs, bearer headers, password fields) plus opt-in PII
+    (emails, Luhn-verified cards). Modes: `observe` marks only (default —
+    full compatibility), `protect` redacts secrets, `strict` redacts
+    secrets+PII and blocks dumps above the threshold.
+  - **`resource-limiter` (v0.6.1, default ON, free)** — the OWASP LLM10
+    governor: per-run budgets for LLM calls, tool calls and tokens
+    (estimated before each call, reconciled with the real usage from
+    `llm.call.finished`), an optional global daily token budget that
+    survives restarts, and a HITL-friendly overflow policy — flag mode
+    HALTs the next tool call for a human "approve to continue" (bounded
+    by `max_continuations`), block mode refuses outright.
   - **`notify-hub` (TarelGo Notify Hub)** — one queued dispatcher for
     Telegram, Discord, email (SMTP) and Discourse personal messages:
     trees call `notify_send` and the hub does dedupe, queueing in SQLite,
@@ -285,12 +307,15 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     opens loopback/private targets on purpose — disable with
     `AIA_ALLOW_INTERNAL_NETWORKS=0`). Plugin network capabilities are
     declared per manifest and shown on the Plugins page.
-11. **Agent-side security (v0.6.0, Plugin API 2.0)** — the kernel marks
+11. **Agent-side security (v0.6.0 kernel + v0.6.1 guard wave)** — the kernel marks
     every external-origin chunk as untrusted data, exposes decision hooks
     (`before/after llm_call`, `before/after tool_call`), a versioned event
     bus and a per-plugin failure policy; the bundled
     `prompt-injection-guard` ships default-ON and fail-closed. The kernel
-    itself contains no detector logic — thin kernel, thick plugins.
+    itself contains no detector logic — thin kernel, thick plugins. The
+    v0.6.1 wave adds the recorder (`security-audit`), the data-loss
+    prevention layer (`dlp-redaction`) and the resource governor
+    (`resource-limiter`) — all default-ON, free and fail-closed.
 
 ## Quickstart
 
@@ -388,7 +413,7 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.6.0 — kernel: `visit_read`, `check_replies`,
+Actions available in v0.6.1 — kernel: `visit_read`, `check_replies`,
 `http_call`, `post`, `comment`, `like`, `discourse_read_topic`,
 `discourse_post_reply` (idempotency, `max_per_day`, propose-mode),
 `generate_text`, `store`, `notify_admin`, `wait_approval` (HITL pause);

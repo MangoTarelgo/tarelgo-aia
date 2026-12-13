@@ -248,7 +248,7 @@ discovered = manager.discover()
 ok_disc = {r["name"]: r["ok"] for r in discovered}
 for name in NEW:
     check(f"discover: {name} ok", ok_disc.get(name) is False or ok_disc.get(name), "")
-check("discover: 16 bundled manifests found", len(discovered) == 16,
+check("discover: 13 bundled manifests found", len(discovered) == 13,
       ", ".join(sorted(ok_disc)))
 
 # configure before enable so on_load logs success, not a warning

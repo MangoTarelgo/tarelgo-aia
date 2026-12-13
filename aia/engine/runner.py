@@ -347,6 +347,10 @@ def _resume_run_locked(run_id: int, approved: bool, verdict_by: str,
     db.ex("UPDATE approvals SET status=?, verdict_by=?, resolved_at=datetime('now','localtime') "
           "WHERE id=?",
           ["approved" if approved else "rejected", verdict_by or "admin", target_id])
+    from ..plugins import events   # late import, cycle guard (v0.6.0)
+    events.emit("approval.granted" if approved else "approval.denied",
+                {"approval": target_id, "run_id": run_id,
+                 "by": verdict_by or "admin"})
 
     ctx = _load_context(run, task, agent)
     frames[-1]["verdict"] = bool(approved)

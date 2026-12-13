@@ -219,7 +219,7 @@ from aia.engine import actions, tree  # noqa: E402
 from aia.plugins import manager, spec as spec_mod  # noqa: E402
 from aia.plugins.context import PermissionDenied, PluginContext  # noqa: E402
 
-check("config: VERSION is 0.5.0", config.VERSION == "0.5.0", config.VERSION)
+check("config: VERSION is 0.5.1", config.VERSION == "0.5.1", config.VERSION)
 check("config: plugin api is 1.4",
       config.PLUGIN_API_VERSION == "1.4", config.PLUGIN_API_VERSION)
 check("config: ingest body cap honored (env 1024)",
@@ -260,7 +260,7 @@ except spec_mod.PluginSpecError as exc:
 print("discovery & load")
 manager.startup()
 discovered = manager.discover()
-check("discover: 13 bundled manifests found", len(discovered) == 13,
+check("discover: 16 bundled manifests found", len(discovered) == 16,
       ", ".join(sorted(r["name"] for r in discovered)))
 NEW = ["notify-hub", "webhook-hub", "discourse-bridge", "telegram-link"]
 for name in NEW:

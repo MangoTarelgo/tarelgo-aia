@@ -21,6 +21,7 @@ from concurrent.futures import TimeoutError as FuturesTimeoutError
 
 from .. import config, crypto, db
 from ..engine import actions as actions_mod
+from . import events as events_mod
 from . import spec as spec_mod
 from .context import PluginContext
 
@@ -67,12 +68,19 @@ class PluginManager:
     def _upsert_manifest(self, spec: dict) -> None:
         existing = db.one("SELECT enabled, status FROM plugins WHERE name=?", [spec["name"]])
         if not existing:
+            # v0.6.0: a manifest may ship default_on: true — the plugin is
+            # enabled on FIRST discovery (fresh database). The admin's
+            # disable decision is never overridden by later rescans.
+            enabled = 1 if spec.get("default_on") else 0
             db.ex(
                 "INSERT INTO plugins(name,version,api,summary,permissions,actions,enabled,status) "
-                "VALUES(?,?,?,?,?,?,0,'discovered')",
+                "VALUES(?,?,?,?,?,?,?,'discovered')",
                 [spec["name"], spec["version"], spec["api"], spec["description"],
-                 json.dumps(spec["permissions"]), json.dumps(spec["actions"])],
+                 json.dumps(spec["permissions"]), json.dumps(spec["actions"]), enabled],
             )
+            if enabled:
+                db.event("info", "plugin",
+                         f"plugin '{spec['name']}' ships default_on: true — enabled on discovery")
         else:
             # refresh manifest facts; keep admin's enabled intent untouched
             self._set_row(spec["name"], status=None, error="", spec=spec)
@@ -187,15 +195,22 @@ class PluginManager:
                     return False, str(exc)
                 registered.append(a["name"])
 
-            ctx = PluginContext(name, p["permissions"])
+            ctx = PluginContext(name, p["permissions"], events=p.get("events") or [])
             plugin = LoadedPlugin(name, p, module, ctx)
             self._loaded[name] = plugin
+            from . import hooks as hooks_mod
+            hooks_mod.forget_degraded(name)
             err = self._call_hook(plugin, "on_load", ctx)
             if err:
                 self.unload(name, silent=True)
                 self._set_row(name, status="error", error=err)
+                events_mod.emit("plugin.failed", {"plugin": name, "reason": err[:200]})
                 return False, err
             self._set_row(name, status="loaded", error="", spec=p)
+            events_mod.emit("plugin.loaded",
+                            {"plugin": name, "version": p["version"],
+                             "hooks": p["hooks"], "priority": p["priority"],
+                             "on_failure": p["on_failure"]})
             db.event("info", "plugin",
                      f"plugin '{name}' v{p['version']} loaded "
                      f"({len(p['actions'])} action(s), perms: {json.dumps(p['permissions'])})")
@@ -210,6 +225,7 @@ class PluginManager:
             plugin = self._loaded.pop(name, None)
             for a in self.declared_actions(name):
                 actions_mod.unregister_plugin_action(name, a)
+            events_mod.unsubscribe_plugin(name)
             if plugin is not None:
                 err = self._call_hook(plugin, "on_unload", plugin.ctx)
                 if err and not silent:
@@ -217,6 +233,7 @@ class PluginManager:
             if not silent:
                 self._set_row(name, status="discovered", error="")
                 db.event("info", "plugin", f"plugin '{name}' unloaded")
+            events_mod.emit("plugin.unloaded", {"plugin": name})
             return True, "unloaded"
 
     def enable(self, name: str) -> tuple[bool, str]:
@@ -236,6 +253,7 @@ class PluginManager:
     def _mark_degraded(self, name: str, reason: str) -> None:
         self._set_row(name, status="degraded", error=reason)
         db.event("warn", "plugin", f"plugin '{name}' DEGRADED: {reason}")
+        events_mod.emit("plugin.failed", {"plugin": name, "reason": reason[:200]})
 
     # ------------------------------------------------------ capabilities
     def set_secret(self, name: str, key: str, value: str) -> None:
@@ -332,6 +350,13 @@ class PluginManager:
         return True, "accepted"
 
     # ------------------------------------------------------------ queries
+    def loaded_sorted(self) -> list[LoadedPlugin]:
+        """Loaded plugins in the API 2.0 hook-chain order: manifest priority
+        first (lower runs earlier), plugin name as the stable tie-break."""
+        with self._lock:
+            return sorted(self._loaded.values(),
+                          key=lambda p: (p.spec.get("priority", 500), p.name))
+
     def known_action(self, name: str) -> str | None:
         """Which discovered plugin declares this action (loaded or not)."""
         rows = db.q("SELECT name, actions FROM plugins WHERE status!='error'")

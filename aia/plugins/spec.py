@@ -4,7 +4,7 @@ Hand-rolled validator on purpose: plugin manifests are a small, fixed
 surface, and the kernel must stay dependency-light. PyYAML is already a
 core dependency (registry YAML export/import), so nothing new is added.
 
-Manifest contract (Plugin API 1.0 .. 1.4):
+Manifest contract (Plugin API 1.0 .. 2.0):
 
     name: example-hello          # [a-z][a-z0-9-]{1,31}, unique
     version: 1.0.0               # free-form but required
@@ -26,6 +26,19 @@ Manifest contract (Plugin API 1.0 .. 1.4):
       - name: hello_ping
         description: ...
         function: action_hello_ping   # callable in the entry module
+
+API 2.0 additions (all optional — pre-2.0 manifests keep loading unchanged):
+    priority: 500                # hook chain order, 0..1000, lower runs first
+    hooks: []                    # kernel decision points the plugin takes part in:
+                                 #   before_llm_call / after_llm_call /
+                                 #   before_tool_call / after_tool_call
+    events: []                   # event bus subscriptions (kernel catalogue
+                                 #   or 'custom.'-prefixed plugin events)
+    on_failure: fail-open        # crash/timeout policy: fail-open (log and
+                                 #   continue) or fail-closed (block the call)
+    default_on: false            # enabled automatically on FIRST discovery
+                                 #   (the admin can still disable it any time)
+    provides_ui_config: false    # parsed & displayed; real UI comes later
 """
 import re
 
@@ -42,11 +55,17 @@ HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 SECRET_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 CONFIG_KEY_RE = re.compile(r"^[a-z0-9_]{1,32}$")
 
-TOP_LEVEL = {"name", "version", "api", "description", "entry", "permissions", "actions"}
+TOP_LEVEL = {"name", "version", "api", "description", "entry", "permissions", "actions",
+             "priority", "hooks", "events", "on_failure", "default_on",
+             "provides_ui_config"}
 PERM_KEYS = {"network", "secrets", "fs", "approvals", "config",
               "tasks", "pride", "ingest"}
 CONFIG_KEYS = {"key", "title", "default", "tip"}   # tip: hover tooltip (API 1.2+)
 ACTION_KEYS = {"name", "description", "function"}
+
+# API 2.0: the kernel's decision points and the event bus catalogue.
+HOOKS = {"before_llm_call", "after_llm_call", "before_tool_call", "after_tool_call"}
+ON_FAILURE = {"fail-open", "fail-closed"}
 
 RESERVED_NAMES = {"core", "aia", "system"}
 
@@ -149,6 +168,42 @@ def parse(path) -> dict:
             raise PluginSpecError(f"bad secret key {key!r}: lowercase letters/digits/underscore")
         permissions["secrets"].append(key)
 
+    # ---------------------------------------------- API 2.0: security fields
+    from . import events as events_mod  # late import: keeps spec standalone
+
+    priority = data.get("priority", 500)
+    try:
+        priority = int(priority)
+    except (TypeError, ValueError):
+        raise PluginSpecError(f"priority must be an integer, got {priority!r}")
+    if not 0 <= priority <= 1000:
+        raise PluginSpecError(f"priority must be 0..1000, got {priority}")
+
+    hooks = data.get("hooks") or []
+    if not isinstance(hooks, list):
+        raise PluginSpecError("hooks must be a list")
+    for h in hooks:
+        if h not in HOOKS:
+            raise PluginSpecError(
+                f"unknown hook {h!r}: valid hooks are {sorted(HOOKS)}")
+    hooks = list(dict.fromkeys(hooks))   # dedup, keep declaration order
+
+    events_list = data.get("events") or []
+    if not isinstance(events_list, list):
+        raise PluginSpecError("events must be a list")
+    for e in events_list:
+        if not isinstance(e, str) or not events_mod.is_valid_event_name(e):
+            raise PluginSpecError(
+                f"unknown event {e!r}: kernel catalogue or a 'custom.'-prefixed name")
+
+    on_failure = data.get("on_failure", "fail-open")
+    if on_failure not in ON_FAILURE:
+        raise PluginSpecError(
+            f"on_failure must be one of {sorted(ON_FAILURE)}, got {on_failure!r}")
+
+    default_on = bool(data.get("default_on", False))
+    provides_ui_config = bool(data.get("provides_ui_config", False))
+
     actions = []
     for i, a in enumerate(data.get("actions") or []):
         if not isinstance(a, dict):
@@ -175,4 +230,10 @@ def parse(path) -> dict:
         "entry": entry,
         "permissions": permissions,
         "actions": actions,
+        "priority": priority,
+        "hooks": hooks,
+        "events": list(events_list),
+        "on_failure": on_failure,
+        "default_on": default_on,
+        "provides_ui_config": provides_ui_config,
     }

@@ -148,15 +148,28 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   Verdict application is serialized — two transports racing on the same
   approval cannot double-execute the tree. An unanswered approval expires
   and counts as **REJECT**.
-- **Plugins (API 1.4)** — manifest-driven (`plugin.yaml`),
+- **Plugins (API 2.0)** — manifest-driven (`plugin.yaml`),
   capability-scoped (network / secrets / fs / config / approvals / tasks /
   pride / ingest), with admin-editable settings (+ hover `tip:` per field),
   hook-based lifecycle (`on_load`, `on_unload`, `on_error`), hard timeouts
   with a *degraded* flag: a hung or crashing plugin can never take the
   kernel down. API 1.4 adds the **ingest door**: one public, token-gated
   `POST /ingest/<plugin>` endpoint hands inbound webhooks to a plugin's
-  `on_ingest` hook (body cap + per-plugin daily cap included). Thirteen
-  bundled plugins ship in `plugins/`:
+  `on_ingest` hook (body cap + per-plugin daily cap included). API 2.0
+  adds the **security extension points** (decision hooks, event bus,
+  data provenance, a failure policy per plugin). Seventeen bundled
+  plugins ship in `plugins/`:
+  - **`prompt-injection-guard` (v0.6.0, default ON, free)** — the agent's
+    immune system against indirect prompt injection (OWASP LLM01/02/07):
+    spotlighting envelopes around every untrusted chunk, pattern
+    detectors (overrides, role hijacks, prompt fishing, exfiltration,
+    shell/SQL/HTML/eval, base64, invisible characters, delimiter
+    escapes), per-run canary tokens catching prompt-leak attempts, an
+    optional LLM judge, the allow/flag/block policy (flag HALTs a
+    suspicious action and waits for a human verdict) and an output check
+    before any draft flows into publish actions. Fail-closed: a crashed
+    guard blocks instead of letting data through. Zero network for the
+    base layers.
   - **`notify-hub` (TarelGo Notify Hub)** — one queued dispatcher for
     Telegram, Discord, email (SMTP) and Discourse personal messages:
     trees call `notify_send` and the hub does dedupe, queueing in SQLite,
@@ -218,6 +231,29 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     poller), `/approvals` + `approve <id>` / `reject <id>` HITL verdicts.
     Long polling, no open ports. One token, one poller: enable EITHER
     telegram-link OR telegram-approval per bot token.
+  - `email-link` — the email HITL transport + inbox watcher: pending
+    verdicts announced by mail, resolved by REPLY (`approve 12` /
+    `reject 12`, subject line counts) from an allowlisted sender, every
+    verdict attributed `email:<sender>`; the inbox watcher journals unseen
+    mail and — when a `watch_json` rule matches — fires a REAL reaction
+    task with `{{mail_from}} / {{mail_subject}} / {{mail_snippet}}` injected.
+    Raw stdlib sockets (smtplib/imaplib), one fresh connection per cycle.
+    Arbitrary mail from trees stays Pro smtp-mailer's `email_send`.
+  - `rss-reader` — feeds in, events out: RSS 2.0 + Atom parsed with the
+    stdlib (`xml.etree`), the poller journals new items into the fs jail
+    and a feed's optional trigger submits a REAL task with
+    `{{item_title}} / {{item_link}} / {{item_summary}}` injected; per-feed
+    hourly caps keep a chatty feed inside the kernel's daily task cap.
+    `rss_poll` (unseen-only by default, `fresh_only:false` to just read)
+    and `rss_tail` are the tree actions; one shared seen-store means an
+    item surfaces in exactly one report.
+  - `page-watch` — who moved my page: SHA-256 over whitespace-normalized
+    text (stdlib HTMLParser), first check records a baseline and never
+    alerts, a changed hash journals + fires the page's trigger task with
+    `{{page_url}} / {{page_text}} / {{page_hash}}` injected; per-page
+    `interval_min`, a moved url re-baselines instead of faking a diff.
+    `page_check` (manual check, marks the hash) and `page_tail` are the
+    tree actions. No browser, no headless engine, no ports.
   - `example-hello` (ships disabled) — the minimal reference skeleton.
 - **Interface** — the sidebar is ordered by daily usage (Connects → Tasks →
   Pride → Patrol → Journal → Events → Chat → Plugins → Cleanup → Settings →
@@ -249,6 +285,12 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     opens loopback/private targets on purpose — disable with
     `AIA_ALLOW_INTERNAL_NETWORKS=0`). Plugin network capabilities are
     declared per manifest and shown on the Plugins page.
+11. **Agent-side security (v0.6.0, Plugin API 2.0)** — the kernel marks
+    every external-origin chunk as untrusted data, exposes decision hooks
+    (`before/after llm_call`, `before/after tool_call`), a versioned event
+    bus and a per-plugin failure policy; the bundled
+    `prompt-injection-guard` ships default-ON and fail-closed. The kernel
+    itself contains no detector logic — thin kernel, thick plugins.
 
 ## Quickstart
 
@@ -346,15 +388,18 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.4.4 — kernel: `visit_read`, `check_replies`,
+Actions available in v0.6.0 — kernel: `visit_read`, `check_replies`,
 `http_call`, `post`, `comment`, `like`, `discourse_read_topic`,
 `discourse_post_reply` (idempotency, `max_per_day`, propose-mode),
 `generate_text`, `store`, `notify_admin`, `wait_approval` (HITL pause);
 bundled plugins: `telegram_send`, `discord_send`, `mcp_ping`, `mcp_tools`,
 `mcp_call`, `text_guard`, `searxng_search`, `files_write`, `files_read`,
 `files_list`, `net_probe`, `net_dns_check`, `llm_ping`, `net_report`,
-`log_event`, `log_mark`, `log_tail`, `log_stats` — plus anything your
-enabled plugins register.
+`log_event`, `log_mark`, `log_tail`, `log_stats`, `notify_send`,
+`notify_status`, `hub_tail`, `discourse_latest`, `discourse_search`,
+`discourse_topic`, `discourse_digest`, `tl_send`, `email_approvals`,
+`email_tail`, `rss_poll`, `rss_tail`, `page_check`, `page_tail` — plus
+anything your enabled plugins register.
 
 `http_call` (and every HTTP action) captures its response: JSON responses
 become `{response.field.sub}` for later actions, non-JSON wraps as

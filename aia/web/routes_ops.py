@@ -170,8 +170,20 @@ async def approval_resolve(request: Request, aid: int):
     if verdict not in ("approve", "reject"):
         return RedirectResponse(PANEL + f"/runs/{ap['run_id']}?err=Unknown+verdict", status_code=302)
     approved = verdict == "approve"
-    # resume_run owns the approval record: it marks the verdict and resumes
     audit(request, "approval.resolve", f"#{aid} {verdict}")
+    if not ap["run_id"]:
+        # v0.6.0: run-less approval created by a plugin (ctx.approval_request,
+        # API 2.0). There is no run to resume — the kernel records the verdict
+        # directly; the creating plugin reads it via ctx.approval_result.
+        db.ex("UPDATE approvals SET status=?, verdict_by=?, "
+              "resolved_at=datetime('now','localtime') WHERE id=?",
+              ["approved" if approved else "rejected", "admin", aid])
+        from ..plugins import events
+        events.emit("approval.granted" if approved else "approval.denied",
+                    {"approval": aid, "run_id": None, "by": "admin"})
+        return RedirectResponse(PANEL + "/journal?msg=Verdict+recorded+for+plugin+approval"
+                                .replace(" ", "+"), status_code=302)
+    # resume_run owns the approval record: it marks the verdict and resumes
     ok, msg = runner.resume_run(ap["run_id"], approved=approved, verdict_by="admin",
                                 approval_id=ap["id"])
     dest = "msg" if ok else "err"

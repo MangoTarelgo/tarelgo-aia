@@ -73,8 +73,24 @@ def _plugin_rows(request: Request, sort: str = "created", d: str = "desc") -> li
             "badge": BADGE.get(r["status"], "grey"),
             "loaded": manager.is_loaded(r["name"]),
             "ingest_url": _ingest_url(request, r, perms),
+            # v0.6.0 (API 2.0): security surface, parsed live from the
+            # manifest — the DB row keeps only permissions/actions JSON.
+            "security": _security_view(r["name"]),
         })
     return out
+
+
+def _security_view(name: str) -> dict:
+    """API 2.0 fields for the Plugins page: hooks, priority, failure policy,
+    default-on flag, declared event subscriptions. Missing manifest = empty."""
+    try:
+        from ..plugins import spec as spec_mod
+        p = spec_mod.parse(config.PLUGINS_DIR / name / "plugin.yaml")
+        return {"hooks": p["hooks"], "priority": p["priority"],
+                "on_failure": p["on_failure"], "default_on": p["default_on"],
+                "events": p["events"], "provides_ui_config": p["provides_ui_config"]}
+    except Exception:  # noqa: BLE001 — the page must render even for broken manifests
+        return {}
 
 
 def _ingest_url(request: Request, row, perms: dict) -> str:

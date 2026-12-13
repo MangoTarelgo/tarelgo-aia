@@ -117,28 +117,96 @@ def available_providers():
     return out
 
 
-def ask(prompt: str, system: str = "") -> tuple[str, list, int]:
+def ask(prompt: str, system: str = "", meta: dict | None = None,
+        untrusted: list | None = None) -> tuple[str, list, int]:
     """Ask the provider chain. Returns (text, provider_trace, tokens_used).
 
     Never raises: on total failure returns empty text with a trace of errors
     so the caller can log and degrade gracefully.
+
+    v0.6.0 (API 2.0): the call is wrapped by the kernel security hook chain.
+      - `untrusted` carries external-origin chunks (marked by the kernel, see
+        aia/plugins/provenance.py); they are APPENDED to the prompt after the
+        before_llm_call chain has had its say — a guard may wrap them into
+        spotlighting delimiters (it sets part["wrapped"]=True and embeds the
+        wrapped text itself), the raw v0.5.1 behavior is the no-plugin case.
+      - `meta` rides the hook payloads (run/agent ids, source).
+      - `meta["_internal"]=True` marks the kernel's OWN security traffic
+        (e.g. the LLM judge): those calls bypass the chain entirely — a
+        guard must never recurse into itself.
     """
+    from ..plugins import events, hooks   # late import, cycle guard
     trace = []
     tokens = 0
+    meta = dict(meta or {})
+    internal = bool(meta.pop("_internal", False))
+    untrusted = [dict(p) for p in (untrusted or []) if isinstance(p, dict)]
+
+    if not internal:
+        payload = {"prompt": prompt, "system": system,
+                   "meta": {k: v for k, v in meta.items()
+                            if not str(k).startswith("_")},
+                   "untrusted": untrusted}
+        res = hooks.run_chain("before_llm_call", payload)
+        if res["verdict"] in (hooks.BLOCK, hooks.HALT):
+            # an LLM call cannot pause for a human: halt degrades to block
+            blocker = res.get("blocker", "")
+            reason = res.get("reason", "") or "halt_for_approval"
+            trace.append({"provider": "security", "ok": False, "ms": 0,
+                          "error": f"{blocker}: {reason}"[:200]})
+            return "", trace, 0
+        payload = res["payload"]
+        prompt = payload.get("prompt", prompt)
+        system = payload.get("system", system)
+        untrusted = payload.get("untrusted") or untrusted
+        events.emit("llm.call.started",
+                    {k: v for k, v in meta.items() if not str(k).startswith("_")})
+
+    # assemble the final prompt: the admin-authored part + the untrusted
+    # chunks. A guard replaces part["text"] with its wrapped (spotlighted)
+    # version; with no guard the raw text lands here — exactly the v0.5.1
+    # concatenation, byte for byte.
+    final_prompt = prompt
+    for part in untrusted:
+        final_prompt += f"\n\n{part.get('text', '')}"
+
     for name in available_providers():
         p = conf_for(name)
         t0 = time.time()
         try:
             if name == "gemini":
-                text, used = _call_gemini(p["key"], p["model"], p["base"], system, prompt)
+                text, used = _call_gemini(p["key"], p["model"], p["base"], system, final_prompt)
             elif name == "groq":
-                text, used = _call_openai_compatible(p["key"], p["model"], p["base"], system, prompt)
+                text, used = _call_openai_compatible(p["key"], p["model"], p["base"], system, final_prompt)
             else:
-                text, used = _call_openrouter(p["key"], p["model"], p["base"], system, prompt)
+                text, used = _call_openrouter(p["key"], p["model"], p["base"], system, final_prompt)
             tokens += used
             trace.append({"provider": name, "ok": True, "ms": int((time.time() - t0) * 1000), "tokens": used})
+            if not internal:
+                res = hooks.run_chain("after_llm_call",
+                                      {"text": text, "prompt": final_prompt,
+                                       "system": system,
+                                       "meta": {k: v for k, v in meta.items()
+                                                if not str(k).startswith("_")}})
+                if res["verdict"] == hooks.BLOCK:
+                    blocker = res.get("blocker", "")
+                    reason = res.get("reason", "")
+                    trace.append({"provider": "security", "ok": False, "ms": 0,
+                                  "error": f"{blocker}: {reason}"[:200]})
+                    return "", trace, tokens
+                text = res["payload"].get("text", text)
+                events.emit("llm.call.finished",
+                            {"provider": name, "tokens": used,
+                             "ms": int((time.time() - t0) * 1000),
+                             **{k: v for k, v in meta.items()
+                                if not str(k).startswith("_")}})
             return text, trace, tokens
         except Exception as exc:  # noqa: BLE001 — chain must survive any provider error
             trace.append({"provider": name, "ok": False, "ms": int((time.time() - t0) * 1000),
                           "error": str(exc)[:200]})
+    if not internal:
+        events.emit("llm.call.failed",
+                    {"error": "all providers in the OR-chain failed",
+                     **{k: v for k, v in meta.items()
+                        if not str(k).startswith("_")}})
     return "", trace, tokens

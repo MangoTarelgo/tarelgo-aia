@@ -1,4 +1,4 @@
-# TarelGo AIA — Plugin API 1.4
+# TarelGo AIA — Plugin API 2.0
 
 Thin kernel, thick plugins. A plugin adds **action types** to Action Trees,
 **hooks** to the lifecycle, and gets **scoped capabilities** (network /
@@ -20,6 +20,14 @@ webhooks on the kernel's public `/ingest/<name>` door through the new
 `on_ingest` hook — the receiving half of every integration (Discourse,
 GitHub, generic hubs), while `ctx.http()` and connectors stay the sending
 half.
+2.0 (v0.6.0) adds the **security extension points**: kernel decision hooks
+(`before_llm_call` / `after_llm_call` / `before_tool_call` /
+`after_tool_call`), the event bus, data provenance (origin labels),
+`wait_approval` as a general plugin primitive, a per-plugin failure policy
+(`on_failure: fail-open / fail-closed`) and new manifest fields
+(`priority`, `hooks`, `events`, `on_failure`, `default_on`,
+`provides_ui_config`). Everything is optional — pre-2.0 manifests load
+unchanged; see section 6-bis.
 
 ## 1. Layout
 
@@ -58,13 +66,25 @@ actions:
   - name: my_action        # new Action Tree node type, [a-z][a-z0-9_]{1,39}
     description: one line
     function: action_my_action   # callable in the entry module (default: action_<name>)
+
+# --- API 2.0 (all optional; pre-2.0 manifests load unchanged) ---
+priority: 500              # hook-chain order 0..1000, lower runs first (default 500)
+hooks: []                  # decision points: before_llm_call / after_llm_call /
+                           # before_tool_call / after_tool_call
+events: []                 # bus subscriptions: kernel catalogue or 'custom.*'
+on_failure: fail-open      # crash/timeout policy: fail-open | fail-closed
+default_on: false          # enabled automatically on FIRST discovery
+provides_ui_config: false  # parsed & displayed; full UI comes later
 ```
 
 Unknown manifest keys are rejected — the validator is strict so typos fail
 at discovery, not in production. `tip` (API 1.2+) is optional per config
 key and capped at 300 characters. Actions must be globally unique; a
 collision (kernel action or another plugin) aborts the load with a clear
-error.
+error. API 2.0 fields are validated too: `hooks` must name real decision
+points, `events` must be kernel-catalogue names or `custom.`-prefixed,
+`on_failure` must be `fail-open` or `fail-closed`, `priority` must be
+0..1000.
 
 ## 3. Hooks
 
@@ -194,6 +214,86 @@ serialized into `runs.state`, and a pending approval row is created.
   `telegram-approval` / `discord-approval` plugins as reference). Verdict
   application is serialized in the kernel — two transports racing on the
   same approval cannot double-execute the tree.
+
+## 6-bis. Security extension points (API 2.0, v0.6.0)
+
+The kernel carries the extension infrastructure only — detectors, policies
+and audit formats live in plugins (thin kernel, thick plugins, again).
+
+### Decision hooks around LLM and tool traffic
+
+A plugin that declares `hooks:` in its manifest takes part in the kernel's
+four decision points. The chain order is deterministic: manifest `priority`
+(lower runs first), plugin name as the tie-break.
+
+| Hook | Payload | May return |
+|---|---|---|
+| `before_llm_call` | `{prompt, system, meta, untrusted[]}` | allow / modify(payload) / block(reason) |
+| `after_llm_call` | `{text, prompt, system, meta}` | allow / modify(payload) / block(reason) |
+| `before_tool_call` | `{action, params, meta}` | allow / modify / block / **halt** |
+| `after_tool_call` | `{action, ok, detail, meta}` | allow / modify(detail) / block (fails the action retroactively) |
+
+A hook returns one verdict dict — helpers `allow() / modify(payload) /
+block(reason) / halt(reason)` live in `aia.plugins.hooks`. `block` stops
+the call; `halt` (tool calls only) pauses the run exactly like
+`wait_approval`: a human verdict resumes the node, and an APPROVE re-runs
+it once — the rerun carries `meta["_approved"]` so the plugin can pass it.
+An LLM call cannot pause, so a `halt` on an LLM hook degrades to a block.
+
+The kernel marks untrusted material itself (see provenance below);
+`before_llm_call` decides HOW it reaches the model — e.g. the bundled
+prompt-injection-guard wraps every chunk into
+`<UNTRUSTED_DATA_{nonce}>…</UNTRUSTED_DATA_{nonce}>` spotlighting.
+
+Failure policy (`on_failure`, chosen in the manifest):
+
+- `fail-closed` — a crashed/timed-out hook BLOCKS the call and the plugin
+  degrades. The secure default for security plugins.
+- `fail-open` — the crash is logged, the chain continues. The default for
+  plugins that never asked for security duties (pre-2.0 behavior).
+
+A degraded plugin is skipped by later chains until the admin reloads it.
+Disabled plugins are never called. `meta["_internal"]=True` marks the
+kernel's OWN security traffic (the guard's LLM judge) and bypasses the
+chain — a guard must never recurse into itself.
+
+### The event bus
+
+The kernel emits; plugins subscribe via `ctx.on_event(name, fn)` — the
+event must be declared in the manifest `events:`. Envelope:
+`{"v": 1, "event": ..., "ts": ..., "data": {...}}` (data capped ~8 KB).
+Handlers run inline with crash isolation; keep them fast and queue slow
+work. Catalogue (v0.6.0):
+
+```
+llm.call.started / finished / failed / blocked
+tool.call.started / finished / failed / blocked
+approval.requested / granted / denied
+plugin.loaded / unloaded / failed
+agent.message.received / sent
+memory.write / memory.read          (reserved — no emitters yet)
+rag.index.write / rag.query         (reserved — no emitters yet)
+```
+
+Plugins may emit their own namespaced events via `ctx.event_emit` — only
+`custom.`-prefixed names they declare.
+
+### Data provenance (origin labels)
+
+The trust rule, in code: any text the agent did not write itself and that
+is not the system prompt is UNTRUSTED DATA. The kernel fills origin labels
+automatically (`aia/plugins/provenance.py`): `system` / `user` / `tool` /
+`external` / `agent`. Every LLM hook payload carries the external chunks
+in `meta.untrusted` with their origin; a plugin may refine a label but is
+never the first marker.
+
+### wait_approval as a general primitive
+
+Any plugin may create a REAL pending approval without a run:
+`ctx.approval_request(prompt, ttl_hours)` → approval id, then
+`ctx.approval_result(id)` → `pending / approved / rejected / missing`.
+The row shows on the admin panel and every HITL transport (Telegram,
+Discord, email) announces it; no answer before the TTL counts as REJECT.
 
 ## 7. Compatibility rules
 

@@ -816,11 +816,20 @@ def act_discourse_post_reply(params: dict, ctx: dict):
 def act_generate_text(params: dict, ctx: dict):
     persona = ctx.get("persona", "")
     prompt = render_template(params.get("prompt", "Write one short, human-sounding post."), ctx)
-    read_part = f"\n\nFreshly read material:\n{ctx.get('read_text', '')[:1500]}" if ctx.get("read_text") else ""
-    text, trace, tokens = providers.ask(prompt + read_part, system=persona)
+    from ..plugins import provenance   # late import, cycle guard
+    # v0.6.0 (API 2.0): the freshly-read material is UNTRUSTED DATA. The
+    # kernel marks its origin (external) and the LLM hook chain decides HOW
+    # it reaches the model — spotlighting by prompt-injection-guard, or the
+    # raw v0.5.1 concatenation when no security plugin is loaded.
+    untrusted = provenance.untrusted_for_generate(ctx)
+    text, trace, tokens = providers.ask(
+        prompt, system=persona, meta=provenance.meta_of(ctx), untrusted=untrusted)
     ctx["provider_trace"] = trace
     ctx["tokens_used"] = ctx.get("tokens_used", 0) + tokens
     if not text:
+        sec = next((t for t in trace if t.get("provider") == "security"), None)
+        if sec:
+            return False, f"LLM call blocked by security plugin: {sec['error']}"[:300]
         return False, "all providers in the OR-chain failed"
     ctx["llm_output"] = text.strip()
     return True, f"drafted {len(text)} chars"
@@ -854,18 +863,38 @@ def act_store(params: dict, ctx: dict):
 
 
 def _create_approval(ctx: dict, prompt: str, via: str = "",
-                     ttl_hours: int | None = None) -> int:
+                     ttl_hours: int | None = None,
+                     plugin_name: str = "") -> int:
     """HITL core (v0.3.0): create a pending approval row, return its id.
-    Shared by wait_approval and the v0.4.2 propose-don't-publish flow.
-    Fail-safe: if nobody answers within the TTL, the verdict counts as REJECT."""
+    Shared by wait_approval, the v0.4.2 propose-don't-publish flow and the
+    v0.6.0 plugin primitive (ctx.approval_request, run-less). Fail-safe: if
+    nobody answers within the TTL, the verdict counts as REJECT.
+    v0.6.0: every new approval emits approval.requested on the event bus."""
+    from ..plugins import events   # late import, cycle guard
     ttl = max(1, int(ttl_hours or config.APPROVAL_TTL_HOURS))
     expires = (datetime.now() + timedelta(hours=ttl)).strftime("%Y-%m-%d %H:%M:%S")
-    return db.ex(
+    approval_id = db.ex(
         "INSERT INTO approvals(run_id,task_id,agent_id,plugin,prompt,expires_at) "
         "VALUES(?,?,?,?,?,?)",
         [ctx.get("run_id"), ctx.get("task_id"), ctx.get("agent_id"),
-         (via or "")[:32], (prompt or "")[:4000], expires],
+         ((plugin_name or via) or "")[:32], (prompt or "")[:4000], expires],
     )
+    events.emit("approval.requested",
+                {"approval": approval_id, "run_id": ctx.get("run_id"),
+                 "agent_id": ctx.get("agent_id"), "via": (via or "")[:32],
+                 "prompt": (prompt or "")[:200]})
+    return approval_id
+
+
+def create_plugin_approval(plugin: str, prompt: str,
+                           ttl_hours: int | None = None) -> int:
+    """API 2.0: wait_approval as a general plugin primitive — a run-less
+    approval row. No run is paused (the plugin keeps working and polls its
+    verdict with ctx.approval_result); the row still shows on the panel and
+    every HITL transport announces it. Same fail-safe as everywhere: no
+    answer before the TTL = REJECT."""
+    return _create_approval({}, prompt, via="plugin",
+                            ttl_hours=ttl_hours, plugin_name=(plugin or "")[:32])
 
 
 def act_wait_approval(params: dict, ctx: dict):
@@ -899,6 +928,14 @@ DISPATCH = {
 
 
 def run_action(name: str, params: dict, ctx: dict):
+    """v0.6.0 (API 2.0): every action is guarded by the kernel hook chain.
+    before_tool_call may modify params, block the action, or halt it for a
+    human verdict (the run pauses exactly like wait_approval and the node
+    re-runs after an Approve). after_tool_call may mark the result or block
+    it retroactively — a dangerous output must never flow further down the
+    tree. Events tool.call.* ride along for the audit wave (S2)."""
+    from ..plugins import events, hooks, provenance   # late import, cycle guard
+
     fn = DISPATCH.get(name)
     if not fn:
         owner = owner_of(name)
@@ -906,11 +943,55 @@ def run_action(name: str, params: dict, ctx: dict):
             return False, (f"action '{name}' belongs to plugin '{owner}' "
                            f"which is disabled or failed to load")
         return False, f"unknown action '{name}'"
+
+    params = params or {}
+    meta = provenance.meta_of(ctx, source="task")
+    meta["_approved"] = bool(ctx.get("_approved_proposal"))
+    events.emit("tool.call.started", {"action": name, **_public_meta(meta)})
+
+    res = hooks.run_chain("before_tool_call",
+                          {"action": name, "params": params, "meta": meta})
+    if res["verdict"] == hooks.BLOCK:
+        return False, f"blocked by plugin '{res['blocker']}': {res['reason']}"[:300]
+    if res["verdict"] == hooks.HALT:
+        approval_id = _create_approval(
+            ctx,
+            f"Action '{name}' was halted by security plugin "
+            f"'{res['blocker']}': {res['reason']}",
+            via="security", plugin_name=(res.get("blocker") or "")[:32])
+        raise ApprovalNeeded(approval_id, rerun=True)
+    params = res["payload"].get("params") \
+        if isinstance(res["payload"], dict) and isinstance(res["payload"].get("params"), dict) \
+        else params
+
     try:
-        return fn(params or {}, ctx)
+        ok, detail = fn(params, ctx)
     except ApprovalNeeded:
         raise  # the interpreter must see the pause request
     except ActionError as exc:
-        return False, str(exc)
+        ok, detail = False, str(exc)
     except Exception as exc:  # noqa: BLE001 — a failing action must not kill the run
-        return False, f"{type(exc).__name__}: {exc}"[:300]
+        ok, detail = False, f"{type(exc).__name__}: {exc}"[:300]
+
+    res = hooks.run_chain("after_tool_call",
+                          {"action": name, "ok": bool(ok),
+                           "detail": str(detail)[:2000], "meta": meta})
+    if res["verdict"] == hooks.MODIFY and isinstance(res["payload"], dict) \
+            and isinstance(res["payload"].get("detail"), str):
+        detail = res["payload"]["detail"]
+    elif res["verdict"] == hooks.BLOCK:
+        # The side effect already happened, but the RESULT is considered
+        # dangerous and must not flow further down the tree: the action
+        # fails retroactively and loudly (visible in the journal trace).
+        ok = False
+        detail = f"result blocked by plugin '{res['blocker']}': {res['reason']}"[:300]
+
+    events.emit("tool.call.finished" if ok else "tool.call.failed",
+                {"action": name, "detail": str(detail)[:200], **_public_meta(meta)})
+    return ok, detail
+
+
+def _public_meta(meta: dict) -> dict:
+    """Strip the kernel-internal keys (leading underscore) before the meta
+    leaves the kernel for the event bus."""
+    return {k: v for k, v in meta.items() if not str(k).startswith("_")}

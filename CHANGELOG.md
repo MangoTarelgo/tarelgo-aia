@@ -4,6 +4,156 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.6.0] — 2026-12-14
+
+### Added — the security kernel (Plugin API 2.0)
+
+- **Kernel decision hooks.** Four ordered hook points around the two kinds
+  of agent traffic: `before_llm_call` / `after_llm_call` (wrapped around
+  the whole provider OR-chain in `providers.ask`) and `before_tool_call` /
+  `after_tool_call` (wrapped around every action through `run_action`).
+  Chain order = manifest `priority` (lower first, name tie-break). Verdicts:
+  `allow / modify(payload) / block(reason) / halt(reason)` — `halt` reuses
+  the v0.3.0 HITL machinery (`ApprovalNeeded(rerun=True)`): a flagged action
+  pauses the run, an approving verdict re-runs the node once with
+  `meta["_approved"]` set, a rejecting verdict fails it.
+- **The event bus** (`aia/plugins/events.py`). The kernel emits a stable,
+  versioned envelope (`v1`, ~8 KB data cap, inline handlers with crash
+  isolation): `llm.call.*` (incl. `blocked`), `tool.call.*` (incl.
+  `blocked`), `approval.requested/granted/denied`, `plugin.loaded/
+  unloaded/failed`, `agent.message.received/sent`; memory/rag events are
+  reserved for the coming subsystems. Plugins subscribe via
+  `ctx.on_event` (manifest-gated) and may emit `custom.*` events via
+  `ctx.event_emit`.
+- **Data provenance** (`aia/plugins/provenance.py`). The trust rule is now
+  kernel behavior: anything the agent did not write and that is not the
+  system prompt is UNTRUSTED DATA; `external`-origin chunks (freshly read
+  pages/topics) ride every LLM hook payload in `meta.untrusted`.
+- **`wait_approval` as a general plugin primitive**: a run-less approval
+  (`ctx.approval_request` → `ctx.approval_result`), announced by every HITL
+  transport, resolved from the panel, TTL fail-safe unchanged; the
+  `plugin` column now records the creator.
+- **Per-plugin failure policy**: `on_failure: fail-open | fail-closed` —
+  a crashed or timed-out security hook blocks (fail-closed) or logs and
+  continues (fail-open); a degraded plugin stops deciding until reloaded.
+- **Manifest 2.0 fields** (all optional, pre-2.0 manifests load
+  unchanged): `priority`, `hooks`, `events`, `on_failure`, `default_on`
+  (enabled automatically on first discovery; the admin's disable decision
+  survives rescans), `provides_ui_config`. Plugins page shows the security
+  surface (hooks, priority, failure policy, events, default-on badge).
+- **NEURO chat rides the same chain** (meta.source=chat), and NEURO
+  messages hit the bus for the audit wave.
+
+### Added — prompt-injection-guard v1.0 (default ON, free)
+
+- The flagship security plugin, bundled and auto-enabled on fresh
+  installs, fail-closed by manifest. Five layers: (1) spotlighting — every
+  untrusted chunk wrapped into `<UNTRUSTED_DATA_{nonce}>` envelopes with a
+  system-prompt rule; (2) pattern detection — instruction overrides, role
+  hijacks, system-prompt fishing, exfiltration, shell/SQL/HTML/eval
+  payloads, base64 blobs, delimiter-escape attempts, invisible
+  (zero-width/bidi) characters, canary probes; (3) optional LLM judge
+  (off by default, sha256-cached, non-recursive via `meta["_internal"]`);
+  (4) per-run canary tokens planted into the system prompt — a leak in the
+  output fires the policy (LLM07 detector); (5) policy
+  `allow / flag / block` (default block): flag HALTs suspicious tool calls
+  for a human verdict. Plus the output check (LLM02): shell/SQL/HTML/eval
+  constructs in the model draft can be flagged or blocked before they flow
+  into publish actions. Config on the Plugins page: `mode`, `strictness`,
+  `judge`, `output_check`. Zero network for the base layers, zero new
+  dependencies, zero new ports/daemons.
+
+### Compatibility
+
+- Plugin API bumped 1.4 → 2.0. All 16 bundled pre-2.0 plugins load
+  unchanged (validated by the v0.5.1 suite re-run: only its two
+  era-pinned checks — the version string and the plugin count — differ).
+- With no security plugin loaded, prompt assembly is byte-identical to
+  v0.5.1 (raw concatenation, "Freshly read material:" framing kept).
+
+### Tests
+
+- `tests/test_local_v060.py` — 111 checks, ALL GREEN: manifests (2.0
+  fields, rejections, 17 bundled), event bus (envelope, capping, crash
+  isolation, manifest gating), hook chain (order, modify chaining, block
+  short-circuit, fail-closed/fail-open crashes, degraded skipping),
+  providers.ask integration (spotlighting, block/flag/allow, canary leak,
+  output check, internal bypass, byte-compat), run_action integration
+  (halt → real approval row → one-shot rerun, retroactive result block,
+  tool.call.* events), the guard unit (every detector family,
+  strictness thresholds, wait_approval skip, run-less approvals,
+  default_on lifecycle), and two end-to-end REAL runs (pause → approve →
+  ok; pause → reject → fail; block mode fails without pausing).
+
+## [0.5.1] — 2026-12-13
+
+### Added
+
+- **email-link plugin (free) — the email HITL transport + inbox watcher.**
+  The transport trio is complete: Telegram (telegram-link), Discord
+  (discord-approval) and plain old email. Pending human verdicts are
+  announced by mail (one digest per batch, never per approval) and
+  resolved by REPLY — `approve 12` / `reject 12` (ok / no / yes work too,
+  the subject line counts) from an allowlisted sender, applied through
+  ctx.approval_resolve() and attributed `email:<sender>`, with a
+  confirmation mail back. The inbox watcher journals every unseen message
+  into the fs jail (`inbox.jsonl`) and — when a `watch_json` rule matches
+  (from_contains / subject_contains) — fires a REAL reaction task with
+  {{mail_from}} / {{mail_subject}} / {{mail_snippet}} / {{mail_date}}
+  injected. Raw stdlib sockets (smtplib / imaplib): multipart MIME,
+  RFC2047 subjects and HTML bodies handled without new dependencies, one
+  fresh IMAP connection per cycle (no stale sockets), messages flagged
+  \\Seen before acting (a crash can never re-loop a verdict), passwords
+  Fernet-encrypted and scrubbed from every error. Read-only actions:
+  `email_approvals` and `email_tail`. NOT included on purpose: arbitrary
+  mail from trees (Pro smtp-mailer's email_send) and inbox facts for
+  IF-ELSE trees (Pro email_inbox_check) — the Free/Pro line stays honest.
+- **rss-reader plugin (free) — feeds in, events out.** RSS 2.0 + Atom
+  parsed with stdlib xml.etree (titles, links, guids, summaries, dates —
+  namespaces normalized away). The poller sweeps the feeds declared in
+  the Fernet-encrypted `feeds_json` secret, journals every new item into
+  the fs jail (`feeds.jsonl`) and a feed's optional trigger submits a REAL
+  kernel task via ctx.tasks_submit() with {{item_title}} / {{item_link}} /
+  {{item_summary}} / {{item_id}} / {{feed_id}} injected; per-feed
+  `max_per_hour` (default 10) keeps a chatty feed inside the kernel's
+  daily task cap, and an exhausted hour degrades to journal-only — the
+  item is never lost. One shared seen-store (SQLite, 500 rows kept per
+  feed): an item surfaces in exactly ONE report — poller trigger or
+  patrol-tree digest, whoever polls first; `rss_poll` with
+  `fresh_only:false` reads the latest items without touching the store.
+  Tree actions: `rss_poll`, `rss_tail`.
+- **page-watch plugin (free) — who moved my page.** Diff monitoring with
+  zero new dependencies: pages from the `pages_json` secret are fetched
+  (3 MB cap), stripped with the stdlib HTMLParser (script/style skipped,
+  title captured), whitespace-normalized and SHA-256 hashed against the
+  stored hash. The first check records a baseline and never alerts; a
+  changed hash journals (`pages.jsonl`), warns in the bell and fires the
+  page's trigger task with {{page_id}} / {{page_url}} / {{page_title}} /
+  {{page_text}} / {{page_hash}} injected; a moved url re-baselines
+  instead of faking a full-page change; a transient 503 keeps the old
+  hash (no phantom diffs). Per-page `interval_min` (default 30, floor 5)
+  on a gentle 30-60 s tick. Tree actions: `page_check` (manual check that
+  marks the hash, never triggers) and `page_tail`.
+- Tests: `tests/test_local_v051.py` — Wave B unit suite, ALL GREEN:
+  email-link (verdict by reply end to end with a fake IMAP transport —
+  announce digest, allowlist enforcement, subject-line verdicts,
+  confirmation mail, no-From mail tolerated; watch rule -> REAL task with
+  injected placeholders; journal + email_tail readback), rss-reader
+  (RSS 2.0 and Atom parses against a live stub server, unseen-only
+  fresh_only semantics both ways, trigger task with placeholder
+  injection, hourly cap -> journal-only degradation, rss_tail), page-watch
+  (baseline -> unchanged -> CHANGED -> re-baseline flow against a live
+  stub, trigger fired once with {{page_url}}/{{page_text}} injected,
+  url-move semantics, page_check never triggers, page_tail).
+  Historical suites synced (version line, 16 manifests).
+
+### Changed
+
+- README: the bundled plugin map now lists sixteen plugins with the Wave B
+  additions and the full action index (`email_approvals`, `email_tail`,
+  `rss_poll`, `rss_tail`, `page_check`, `page_tail`); the transport story
+  in the docs now names all three free HITL channels.
+
 ## [0.5.0] — 2026-12-13
 
 ### Added

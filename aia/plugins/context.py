@@ -14,6 +14,15 @@ A PluginContext is the ONLY supported way for a plugin to touch the world:
   ctx.tasks_status(task_id, n)     -> API 1.3: last runs of one task (tasks)
   ctx.pride_list()                 -> API 1.3: the pride roster (pride)
 
+Plugin API 2.0 (v0.6.0, security extension points):
+  ctx.on_event(name, fn)           -> subscribe to a kernel/bus event; the
+                                      event must be declared in manifest `events:`
+  ctx.event_emit(name, data)       -> emit a 'custom.'-prefixed event of the
+                                      plugin's own, also declared in `events:`
+  ctx.approval_request(prompt, ttl_hours) -> API 2.0: create a REAL pending
+                                      approval row (run-less) and read its
+                                      verdict with ctx.approval_result(id)
+
 Every capability is checked against the plugin's declared permissions from
 plugin.yaml. Python cannot sandbox arbitrary code inside a process, so the
 permissions gate the provided capabilities and make misuse loud and
@@ -24,7 +33,7 @@ have read or trust. Review plugin.yaml before enabling anything.
 import json
 import pathlib
 import threading
-from datetime import date
+from datetime import date, datetime, timedelta
 
 import httpx
 
@@ -41,9 +50,10 @@ HTTP_MAX_TEXT = 20_000  # response cap: bounded memory, still room for real APIs
 
 
 class PluginContext:
-    def __init__(self, name: str, permissions: dict):
+    def __init__(self, name: str, permissions: dict, events: list | None = None):
         self.plugin_name = name
         self.permissions = permissions
+        self.declared_events = list(events or [])   # API 2.0 manifest declaration
 
     # ---------------------------------------------------------------- log
     def log(self, level: str, message: str) -> None:
@@ -251,3 +261,57 @@ class PluginContext:
             "t.status='active') AS active_tasks "
             "FROM agents a ORDER BY a.name")
         return [dict(r) for r in rows]
+
+    # ------------------------------------------- event bus + approvals (2.0)
+    def on_event(self, event: str, fn) -> bool:
+        """API 2.0: subscribe one handler to one event bus event. The event
+        must be declared in the plugin's manifest `events:` — the manifest
+        stays the auditable source of what a plugin listens to. Handlers run
+        inline in the emitter's thread with crash isolation (see
+        aia/plugins/events.py): keep them fast, queue the slow work."""
+        if event not in self.declared_events:
+            raise PermissionDenied(
+                f"event '{event}' is not declared in the manifest of "
+                f"plugin '{self.plugin_name}' (declared: {self.declared_events})")
+        from . import events as events_mod
+        return events_mod.subscribe(self.plugin_name, event, fn)
+
+    def event_emit(self, event: str, data: dict | None = None) -> int:
+        """API 2.0: emit the plugin's own namespaced event. Only
+        'custom.'-prefixed names the manifest declares may pass — a plugin
+        can never fake a kernel event. Returns the handlers that ran."""
+        if not str(event).startswith("custom.") or event not in self.declared_events:
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' may only emit 'custom.' events "
+                f"declared in its manifest (tried: '{event}')")
+        from . import events as events_mod
+        return events_mod.emit(event, data)
+
+    def approval_request(self, prompt: str, ttl_hours: int | None = None) -> int:
+        """API 2.0: wait_approval as a general plugin primitive. Creates a
+        REAL pending approval row (run-less: no run is paused; the plugin
+        keeps working and polls ctx.approval_result(id) for the verdict).
+        The row is visible on the admin panel and announced by every HITL
+        transport (Telegram, Discord, email) like any other approval.
+        Fail-safe: unanswered approvals count as REJECT after the TTL."""
+        from ..engine import actions as actions_mod  # local import, cycle guard
+        prompt = str(prompt or "").strip()[:4000]
+        if not prompt:
+            raise PermissionDenied("approval_request needs a prompt")
+        try:
+            ttl = max(1, int(ttl_hours or config.APPROVAL_TTL_HOURS))
+        except (TypeError, ValueError):
+            ttl = config.APPROVAL_TTL_HOURS
+        return actions_mod.create_plugin_approval(
+            plugin=self.plugin_name, prompt=prompt, ttl_hours=ttl)
+
+    def approval_result(self, approval_id) -> str:
+        """API 2.0: read the verdict of one approval created by this plugin:
+        'pending' | 'approved' | 'rejected' | 'missing'."""
+        try:
+            approval_id = int(approval_id)
+        except (TypeError, ValueError):
+            return "missing"
+        row = db.one("SELECT status FROM approvals WHERE id=? AND plugin=?",
+                     [approval_id, self.plugin_name])
+        return row["status"] if row else "missing"

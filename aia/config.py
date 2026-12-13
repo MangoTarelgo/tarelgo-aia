@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -126,7 +126,7 @@ RETRY_AFTER_MAX_SEC = max(0, int(env("AIA_RETRY_AFTER_MAX_SEC", "120")))
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
 PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
 PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
-PLUGIN_API_VERSION = "1.4"          # 1.4: ingest (inbound webhooks -> on_ingest hook); 1.3: tasks (submit/status) + pride (roster); 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
+PLUGIN_API_VERSION = "2.0"          # 2.0 (v0.6.0): security extension points — kernel hooks (before/after llm+tool), the event bus, data provenance, wait_approval as a plugin primitive, per-plugin failure policy (on_failure), manifest fields priority/hooks/events/default_on/provides_ui_config; 1.4: ingest (inbound webhooks -> on_ingest hook); 1.3: tasks (submit/status) + pride (roster); 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
 # v0.4.5 (API 1.3): a plugin with permissions.tasks may create REAL tasks in
 # the kernel (and read their runs). A chatty MCP host must not be able to
 # flood the pride with work, so submissions are capped per plugin per day.
@@ -142,6 +142,12 @@ PLUGIN_INGESTS_PER_DAY = max(1, int(env("AIA_PLUGIN_INGESTS_PER_DAY", "500")))
 PLUGIN_HOOK_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_HOOK_TIMEOUT", "15")))
 PLUGIN_ACTION_TIMEOUT_S = max(2, int(env("AIA_PLUGIN_ACTION_TIMEOUT", "20")))
 PLUGIN_TASK_NAME_CAP = 120          # max chars of a plugin-submitted task name
+# v0.6.0 (API 2.0): security hook chain. Every security plugin hook answers
+# within the same budget as ordinary hooks; a chain is a sequence of such
+# calls, so AIA_SECURITY_HOOK_TIMEOUT keeps each ONE bounded. The event bus
+# never blocks: subscribers run inline with crash isolation (see
+# aia/plugins/events.py).
+SECURITY_HOOK_TIMEOUT_S = max(1, int(env("AIA_SECURITY_HOOK_TIMEOUT", "10")))
 
 # --- Ingest endpoint (v0.5.0, Plugin API 1.4) ---
 # Public base URL shown on the Plugins page for copy-paste webhook URLs

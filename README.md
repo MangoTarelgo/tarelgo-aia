@@ -647,6 +647,55 @@ if the box has room (a 2 GB VPS next to Dockerized Discourse does not;
 Ways happily routes the swarm to a cheap cloud model and the hunters to
 another).
 
+## The outreach pack (v0.9.0)
+
+The forum swarm talks to YOUR Discourse; the outreach pack lets the
+Pride talk to the REST OF THE WORLD — eleven free publish adapters
+under the five **TarelGo skill contracts** (`content.publish`,
+`social.comment`, `message.send`, `lead.capture`, `mention.listen` —
+see `docs/SKILL_CONTRACTS.md`). Every adapter is one small folder, the
+kernel did not change, and any new platform in the future is one
+folder more — never a core rewrite.
+
+| Plugin | Contract action | What it does |
+|---|---|---|
+| `wordpress-publisher` | `wordpress_post` | posts/pages via REST + Application Passwords, categories/tags by NAME, draft-first |
+| `ghost-publisher` | `ghost_post` | posts via the Admin API, five-minute stdlib JWT, tags by name |
+| `medium-publisher` | `medium_post` | articles via the Medium API, author id cached, 5-tag cap |
+| `devto-publisher` | `devto_post` | articles via the Forem API, 4-tag cap, canonical URLs |
+| `hashnode-publisher` | `hashnode_post` | articles via GraphQL `publishPost`, tags by slug |
+| `telegram-publisher` | `tg_post` | formatted channel posts via the Bot API (CONTENT traffic; ops stays with notify-hub) |
+| `discord-publisher` | `discord_post` | channel posts via an incoming webhook, `?wait=true` message ids |
+| `mastodon-publisher` | `mastodon_post` | statuses with visibility/CW/language, Idempotency-Key dedupe |
+| `bluesky-publisher` | `bluesky_post` | ATProto posts with a revocable app password, reply threading |
+| `vk-publisher` | `vk_post` | wall posts (group or user), attachments, scheduled `publish_date` |
+| `utm-link-builder` | `utm_build` | deterministic UTM tagging, no network at all |
+
+Already covered — do NOT duplicate: `email-sender` = Pro `smtp-mailer`,
+`webhook-publisher` = Pro `webhook-out`, `rss-content-curator` = Pro
+`rss-monitor-pro` + free `rss-reader`, `discourse-writer` /
+`discourse-monitor` = kernel actions since v0.8.0.
+
+The security posture is uniform: fixed-API hosts are hard-coded
+(dev.to, Medium, Hashnode, VK, bsky.social, api.vk.com, api.telegram.org,
+Discord webhooks), admin-configured targets (your WordPress site, your
+Mastodon instance, your Ghost, a self-hosted Bot API) are DOUBLY
+guarded — they must be set AND their host must be listed in the
+plugin's `allowed_hosts`. Tokens live in Fernet-encrypted secrets and
+are scrubbed from every error; every config key carries a hover
+tooltip on the Plugins page.
+
+A campaign tree in one breath: `generate_text` -> `utm_build` ->
+`wait_approval` (human verdict, silence rejects) -> `<platform>_post`
+-> `store` the returned URL. Swap the platform action and the tree
+works on every other platform — that is the contract promise.
+
+> **Tip:** every publisher is draft-first where the platform has
+> drafts. A scheduled tree that fills the site with drafts and lets a
+> human publish is ALWAYS safer than an auto-publishing one; the
+> `wait_approval` node gives you the same lever on platforms without
+> drafts (Telegram, Discord, VK, Mastodon, Bluesky).
+
 ## Data & maintenance
 
 - SQLite at `data/aia.db` (WAL). Nightly backup to `data/backups/` (7 kept),

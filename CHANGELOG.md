@@ -4,6 +4,55 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.0] — 2026-12-14
+
+### Added — Wave O: the outreach pack (11 free publish adapters, zero kernel changes)
+
+The Pride talks to the rest of the world. Eleven new free plugins under
+the five documented **TarelGo skill contracts** (new
+`docs/SKILL_CONTRACTS.md`: `content.publish`, `social.comment`,
+`message.send`, `lead.capture`, `mention.listen`) — one small folder
+per platform, base parameters shared across every adapter, so a tree
+written against one platform re-points at another by swapping the
+action name. The kernel logic did not change; only the release-train
+version moved. 39 bundled plugins.
+
+- **Publishers to blogs** — `wordpress-publisher` (REST + Application
+  Passwords, categories/tags resolved by NAME, draft-first),
+  `ghost-publisher` (Admin API, five-minute HS256 JWT minted with
+  stdlib hmac, tags by name), `medium-publisher` (author id cached,
+  markdown/html, 5-tag cap), `devto-publisher` (Forem API, 4-tag cap,
+  canonical URLs), `hashnode-publisher` (GraphQL `publishPost`, tags by
+  slug).
+- **Broadcast publishers** — `telegram-publisher` (formatted Bot API
+  posts; ops traffic stays with notify-hub), `discord-publisher`
+  (incoming webhook with `?wait=true` message ids),
+  `mastodon-publisher` (visibility/CW/language, Idempotency-Key dedupe),
+  `bluesky-publisher` (revocable app password, cached session with a
+  clean 401-retry, reply threading resolved via `getRecord`),
+  `vk-publisher` (`wall.post`, attachments, scheduled `publish_date`).
+- **The utility** — `utm-link-builder` (`utm_build`: deterministic UTM
+  tagging with re-tag cleanup, zero network).
+- **Security posture, uniform** — fixed-API hosts are hard-coded
+  (dev.to, Medium, Hashnode, VK, bsky.social, api.vk.com,
+  api.telegram.org, Discord webhooks); admin-configured targets
+  (WordPress, Mastodon, Ghost, self-hosted Bot API) are doubly guarded:
+  `site_url`/`instance_url`/`admin_url`/`api_base` AND an
+  `allowed_hosts` config (wildcards, https-only except loopback).
+  Secrets stay Fernet-encrypted and scrubbed from every error; every
+  config key carries a `tip:` hover tooltip (API 1.2).
+- **Docs** — README chapter "The outreach pack"; per-plugin READMEs
+  with permissions tables, setup walkthroughs and tips.
+
+### Not added on purpose
+
+`email-sender` (Pro `smtp-mailer` covers it), `webhook-publisher`
+(Pro `webhook-out`), `rss-content-curator` (Pro `rss-monitor-pro` +
+free `rss-reader`), `discourse-writer`/`discourse-monitor` (kernel
+`discourse_post_topic` / `discourse_post_reply` / `discourse_read_topic`
+since v0.8.0). The comment/lead waves (O2/O3) are mapped in
+`docs/SKILL_CONTRACTS.md`.
+
 ## [0.8.0] — 2026-12-14
 
 ### Added — Wave P: the forum swarm (squads + the conversation guard + the hunters' landing)

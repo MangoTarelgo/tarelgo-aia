@@ -28,6 +28,9 @@ half.
 (`priority`, `hooks`, `events`, `on_failure`, `default_on`,
 `provides_ui_config`). Everything is optional — pre-2.0 manifests load
 unchanged; see section 6-bis.
+2.1 (v0.7.0) adds one more OPTIONAL decision point: `provider_select` —
+a router plugin (TarelGo Ways) may pin a complete dynamic provider spec
+for a single LLM call; see section 6-ter.
 
 ## 1. Layout
 
@@ -97,6 +100,9 @@ and must answer within `AIA_PLUGIN_HOOK_TIMEOUT` (default 15 s):
 | `on_unload(ctx)` | on disable/shutdown; registration is already rolled back |
 | `on_error(ctx, info)` | best-effort notification when an action crashes |
 | `on_ingest(ctx, event)` | API 1.4: one inbound webhook delivery (needs `permissions.ingest`) |
+
+Decision-point hooks (declared in the manifest `hooks:`) are listed in
+section 6-bis / 6-ter.
 
 A hook that times out or raises marks the plugin **degraded** (amber badge
 on the Plugins page) — the kernel keeps running.
@@ -294,6 +300,44 @@ Any plugin may create a REAL pending approval without a run:
 `ctx.approval_result(id)` → `pending / approved / rejected / missing`.
 The row shows on the admin panel and every HITL transport (Telegram,
 Discord, email) announces it; no answer before the TTL counts as REJECT.
+
+### Provider routing — `provider_select` (API 2.1, v0.7.0)
+
+One payload, one chance, zero prompt access. Before the kernel walks its
+built-in provider OR-chain it runs the `provider_select` chain with:
+
+    {"meta": {agent_id, agent_name, run_id, task_id, source}}
+
+A plugin answers `modify({"provider": {spec}, "fallbacks": [spec, ...]})`
+and the kernel serves the call through the pinned provider FIRST, then the
+fallback specs (max 3, deduplicated), then the built-in chain as the last
+resort — every attempt is one trace line, a failed route never fails the
+call. The spec:
+
+    {"name": "ways:local",              # trace label (capped 60)
+     "kind": "openai",                  # openai | gemini | anthropic
+     "base_url": "http://127.0.0.1:11434/v1",
+     "model": "qwen2.5:7b",
+     "key": "sk-...",                   # may be empty (local servers)
+     "timeout": 45,                     # optional seconds, clamped 5..300
+     "params": {"temperature": 0.2}}    # optional, scalar values only
+
+`openai` covers every OpenAI-compatible endpoint (Ollama `/v1`, vLLM, LM
+Studio, OpenRouter, Groq, xAI, DeepSeek...). The kernel validates every
+spec defensively: unknown `kind`, non-http(s) `base_url`, plain http to
+anything but loopback (local LLM servers), the cloud metadata IP, an
+empty model — the spec is ignored and the built-in chain answers. The
+hook receives NO prompt text (the prompt may already be spotlighted by a
+guard and is none of the router's business); the security chains
+(`before/after_llm_call`) keep running around every dynamic call exactly
+as around built-in ones. `meta["_internal"]` traffic (the kernel's own
+security judge) bypasses `provider_select` like every other hook —
+security rides the built-in chain, always.
+
+The bundled reference router is the Pro plugin **ways-pro** (TarelGo
+Ways): named routes with Fernet-stored keys, per-agent bindings (AIA /
+AIKI / NEURO or one agent), failover chains ("local first, cloud
+backup"), connection tests and a usage ledger.
 
 ## 7. Compatibility rules
 

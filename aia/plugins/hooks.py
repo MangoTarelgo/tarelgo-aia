@@ -1,11 +1,17 @@
-"""TarelGo AIA — Plugin API 2.0: kernel hook chain (the security spine).
+"""TarelGo AIA — Plugin API 2.0/2.1: kernel hook chain (the security spine).
 
-Four decision points, called by the kernel around its two kinds of traffic:
+Five decision points, called by the kernel around its two kinds of traffic:
 
   before_llm_call    — before every LLM request   (prompt, system, untrusted)
   after_llm_call     — after every LLM response   (text, prompt, meta)
   before_tool_call   — before every action run    (action, params, meta)
   after_tool_call    — after every action run     (action, ok, detail, meta)
+  provider_select    — before the provider OR-chain (meta only); a plugin may
+                       MODIFY the payload with a complete dynamic provider
+                       spec ({provider: {...}, fallbacks: [...]}) and the
+                       kernel serves the call through it first (v0.7.0, the
+                       TarelGo Ways extension point). No answer = the
+                       built-in OR-chain exactly as before.
 
 A plugin takes part only if its manifest DECLARES the hook in `hooks:`.
 The chain order is deterministic: manifest `priority` (0..1000, lower runs
@@ -44,7 +50,8 @@ from . import events
 
 ALLOW, MODIFY, BLOCK, HALT = "allow", "modify", "block", "halt"
 
-HOOKS = ("before_llm_call", "after_llm_call", "before_tool_call", "after_tool_call")
+HOOKS = ("before_llm_call", "after_llm_call", "before_tool_call",
+         "after_tool_call", "provider_select")
 
 _lock = threading.RLock()
 _degraded: set[str] = set()   # plugins whose security hook crashed this load

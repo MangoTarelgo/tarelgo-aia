@@ -63,8 +63,11 @@ PERM_KEYS = {"network", "secrets", "fs", "approvals", "config",
 CONFIG_KEYS = {"key", "title", "default", "tip"}   # tip: hover tooltip (API 1.2+)
 ACTION_KEYS = {"name", "description", "function"}
 
-# API 2.0: the kernel's decision points and the event bus catalogue.
-HOOKS = {"before_llm_call", "after_llm_call", "before_tool_call", "after_tool_call"}
+# API 2.0/2.1: the kernel's decision points and the event bus catalogue.
+# 2.1 adds provider_select (v0.7.0): the plugin may pin a complete dynamic
+# provider spec for one LLM call — the TarelGo Ways extension point.
+HOOKS = {"before_llm_call", "after_llm_call", "before_tool_call",
+         "after_tool_call", "provider_select"}
 ON_FAILURE = {"fail-open", "fail-closed"}
 
 RESERVED_NAMES = {"core", "aia", "system"}

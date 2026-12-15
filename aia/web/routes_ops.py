@@ -82,7 +82,8 @@ async def order_draft(request: Request, oid: int):
         f"Decompose this order into concrete AIKI tasks as a short numbered list. Order:\n{o['text']}",
         system="You are AIA, the Prime coordinator of the TarelGo agent pride. "
                "You turn the Architect's orders into concrete, short task lists for the Hunter (AIKI) agents. "
-               "Answer with a numbered list only, no preamble.")
+               "Answer with a numbered list only, no preamble.",
+        meta={"source": "ops"})
     db.ex("UPDATE orders SET suggestion=?, status='drafted' WHERE id=?",
           [(text or "providers failed: " + json.dumps(trace)[:300]), oid])
     audit(request, "order.draft", f"#{oid}")

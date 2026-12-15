@@ -4,6 +4,53 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.7.0] — 2026-12-14
+
+### Added — Wave W: Plugin API 2.1, the LLM-router extension point
+
+- **`provider_select` decision hook** — one new OPTIONAL decision point
+  in the LLM call path. Before the kernel walks its built-in provider
+  OR-chain it runs the `provider_select` chain with the call's public
+  meta (agent_id, agent_name, run_id, task_id, source). A router plugin
+  may MODIFY the payload with a complete dynamic provider spec —
+  `{provider: {name, kind, base_url, model, key, timeout, params},
+  fallbacks: [...]}` — and the kernel serves the call through it first,
+  fallback specs next (max 3, deduplicated), built-in providers last.
+  Every attempt is one trace line; a failed route never fails the call.
+- **Dynamic provider execution** — the kernel gained the `anthropic`
+  flavor (`/v1/messages`, x-api-key + anthropic-version) and generic
+  OpenAI-compatible execution for dynamic specs; `gemini` reuses the
+  built-in flavor. Parameterized timeouts per spec (clamped 5..300 s).
+- **Defensive spec validation** (`aia/engine/providers.py`): kind
+  allowlist (`openai | gemini | anthropic`), https everywhere except
+  loopback (that is where local LLM servers live), the cloud metadata
+  IP refused by name, non-empty model required, `model` can never be
+  smuggled through params, scalar-only params, name capped, max 4
+  attempts per call. A bad spec is ignored, not trusted.
+- **Security unchanged**: the `before/after_llm_call` chains keep
+  wrapping every dynamic call exactly as around built-in ones;
+  `meta["_internal"]` traffic (the kernel's own LLM judge) bypasses
+  `provider_select` like every other decision point. No subscriber =>
+  the pre-2.1 chain, byte for byte.
+- **`ops` source label** on the order-draft LLM call so routers can
+  steer the ops surface deliberately.
+- Plugin API version bumped to **2.1**: plugins may declare
+  `api: ">=2.1"` and refuse cleanly on older kernels. All 2.0 manifests
+  load unchanged.
+
+### Tests
+
+`tests/test_local_v070.py` — **35 checks, ALL GREEN**: manifest parsing
+of the new hook, the full dynamic-spec validation matrix, and the
+integration under the real kernel — a stub router plugin pins a local
+stub LLM and a REAL task run's `generate_text` call lands on
+`ways:local` (trace + the pinned model on the wire), chat-source calls
+ride the NEURO binding, the fallback spec serves when the pinned route
+500s, bad specs are ignored, the security chain still blocks a steered
+call carrying a dangerous word, internal traffic bypasses the router,
+unbound calls ride the pre-2.1 chain, and the v0.6.1 suite passes with
+exactly its era pins.
+
 ## [0.6.1] — 2026-12-14
 
 ### Added — Wave S2: the security wave's second layer (all default ON, free)

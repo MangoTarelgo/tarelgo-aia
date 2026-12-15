@@ -157,8 +157,13 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   `POST /ingest/<plugin>` endpoint hands inbound webhooks to a plugin's
   `on_ingest` hook (body cap + per-plugin daily cap included). API 2.0
   adds the **security extension points** (decision hooks, event bus,
-  data provenance, a failure policy per plugin). Twenty bundled
-  plugins ship in `plugins/`:
+  data provenance, a failure policy per plugin). API 2.1 (v0.7.0) adds
+  **`provider_select`** — the LLM-router extension point: a plugin may
+  pin a complete dynamic provider spec (any OpenAI-compatible endpoint,
+  gemini or anthropic) for a single kernel call, with fallbacks and the
+  built-in OR-chain as the last resort — this is what the Pro plugin
+  TarelGo Ways rides to give every agent its own neural network. Twenty
+  bundled plugins ship in `plugins/`:
   - **`prompt-injection-guard` (v0.6.0, default ON, free)** — the agent's
     immune system against indirect prompt injection (OWASP LLM01/02/07):
     spotlighting envelopes around every untrusted chunk, pattern
@@ -413,7 +418,7 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.6.1 — kernel: `visit_read`, `check_replies`,
+Actions available in v0.7.0 — kernel: `visit_read`, `check_replies`,
 `http_call`, `post`, `comment`, `like`, `discourse_read_topic`,
 `discourse_post_reply` (idempotency, `max_per_day`, propose-mode),
 `generate_text`, `store`, `notify_admin`, `wait_approval` (HITL pause);

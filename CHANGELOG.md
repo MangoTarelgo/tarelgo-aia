@@ -4,6 +4,119 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.5] — 2026-12-16
+
+### Added — the visitor installer wave
+
+The wave that turns "install on a fresh VPS" into ONE pasted line for ANY
+GitHub visitor, with the interactive choices the last mile still needed.
+Zero kernel changes besides the VERSION string; the plugins (51) are
+untouched; no new dependencies, no new ports, no new daemons.
+
+- **`install.sh` (repo root) — the one-line bootstrap installer.**
+  `curl -fsSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/install.sh | bash`
+  → the script asks (Enter = default every time): install path
+  (`/opt/tarelgo-aia` as root, `~/tarelgo-aia` otherwise), panel port
+  (busy ports refused via a real bind probe), listen address
+  (`127.0.0.1` private by default, `0.0.0.0` behind a loud warning),
+  timezone (server-detected), demo seed, the systemd service (skipped
+  cleanly when systemd is absent) and ONE optional LLM API key (hidden
+  input). The admin passphrase + TOTP are deliberately NOT asked in the
+  terminal — they are created in the browser by the first-run wizard;
+  the hidden panel path is generated and printed at the end. Everything
+  is scriptable: `--path --port --bind --timezone --demo/--no-demo
+  --service/--no-service --service-name --run-as --repo --ref
+  --gemini-key --groq-key --openrouter-key --public-url --no-apt --yes
+  --dry-run` + env twins (`AIA_PATH AIA_PORT ...`). Safety rails:
+  refuses system directories and non-empty targets, offers an UPDATE
+  (one `deploy-my.sh` run) when an install already exists, installs
+  missing apt packages only when truly missing, creates an
+  unprivileged system user on root installs (pip runs as that user),
+  writes `.env` 0600 and `data/` 0700, renders the hardened v0.9.4
+  systemd unit (home-directory installs relax `ProtectHome` to
+  read-only), waits 90 s for `/health` and prints the panel URL +
+  SSH-tunnel line. Exit codes 0/1/2/3. Interactive answers are read
+  from `/dev/tty`, so the plain `curl | bash` pipe keeps its prompts;
+  without a terminal the defaults apply (`--yes` implied).
+- **README** — the deploy chapter rewritten as "Install on a VPS — one
+  line" (the one-liner, the ask-table, the step-by-step, first login
+  via SSH tunnel, the production checklist, the update one-liner,
+  uninstall), a table of contents at the top, and a new Troubleshooting
+  section (busy port, lost panel path, lost passphrase/TOTP reset via
+  the `kv` rows, post-update rollback, disk, exposure question).
+
+## [0.9.4] — 2026-12-16
+
+### Added — the deploy & hardening wave
+
+The wave that turns "update the VPS" into ONE line and closes the
+deployment-layer holes the security audit found. Zero kernel changes
+besides the VERSION string; the plugins (51) are untouched.
+
+- **`deploy-my.sh` (repo root) — the Architect's one-line deploy.** Single
+  instance lock (flock), pre-flight (git checkout root == install dir,
+  branch, free disk, systemd unit probe), pre-deploy backup of code + DB
+  into `backups/` (5 kept, git-ignored), `git pull --no-rebase` ALWAYS
+  (the merge discipline is enforced in the script — a rebase can never
+  happen even if the local git config asks for one), pip ONLY when
+  `requirements.txt` actually changed (runs as the service user on root
+  runs, the venv never becomes root-owned), runtime permission re-assert
+  (`.env` 600, `data/` 700, `master.key` 600), restart + `/health` watch
+  until it reports the fresh tree's version, and AUTOMATIC ROLLBACK to the
+  previous commit (local `reset --hard`; the published history is never
+  rewritten) when the health check fails. Parameters on the fly:
+  `--dir --service --branch --health-url --health-timeout --pip --skip-pip
+  --no-backup --no-rollback --force --no-restart --dry-run --yes`; env
+  overrides `AIA_DIR / AIA_SERVICE / AIA_BRANCH / AIA_HEALTH_URL`. Exit
+  codes: 0 ok / 1 refused / 2 git failure / 3 deploy failed. A dirty tree
+  refuses to deploy unless `--force` stashes it.
+- **SECURITY.md** — the public security policy: reporting channel, threat
+  model table, the deployment hardening checklist, the kernel "what an
+  agent still cannot do" summary, and the honest known trade-offs (panel
+  CSP, unpinned requirements, the stdio MCP transport).
+- **README** — new "Deploy on a VPS — one line" section (install once,
+  `sudo bash deploy-my.sh --yes` forever), the security posture extended
+  with the host-isolation and deploy-discipline items.
+
+### Security — the audit fixes (deployment layer)
+
+- **systemd unit**: uvicorn now starts with `--proxy-headers
+  --forwarded-allow-ips=127.0.0.1` — behind nginx every visitor used to
+  share the address `127.0.0.1`, which let a stranger lock EVERYONE out of
+  the panel by failing 5 logins (the rate limiter is per-IP) and made the
+  optional IP allowlist and the audit log useless. Plus `ProtectSystem`
+  promoted `full -> strict`, and the unit now carries `PrivateDevices`,
+  `ProtectKernel*`, `ProtectClock`, `ProtectHostname`, `ProtectProc=invisible`,
+  `ProcSubset=pid`, `LockPersonality`, `RestrictSUIDSGID`,
+  `RestrictAddressFamilies`, `SystemCallFilter=@system-service`,
+  `SystemCallArchitectures=native`, an empty capability set, `RemoveIPC`,
+  `UMask=0077` and `PYTHONDONTWRITEBYTECODE=1` (strict filesystem).
+- **nginx example**: `X-Forwarded-For $remote_addr` instead of
+  `$proxy_add_x_forwarded_for` — a client-spoofed XFF chain would have been
+  forwarded to uvicorn and trusted (defeating the rate limiter); the header
+  now carries ONLY the address nginx actually saw.
+- The kernel itself passed the audit clean: no eval/exec/shell, parameterized
+  SQL with whitelisted ORDER BY, per-connect network whitelists, the fs jail,
+  the ingest door caps, the HITL/quota/kill-switch stack — confirmed and
+  documented in SECURITY.md.
+
+## [0.9.3] — 2026-12-15
+
+### Added — Wave P: the onboarding pair (service-onboarder + task-composer)
+
+Plugin API stays 2.2; 51 bundled plugins; zero new dependencies, ports,
+daemons, Docker. `service-onboarder` (free, disabled by default): official
+registration checklists for 11 services (`onboard_checklist`) + token
+verification against each service's OFFICIAL whoami endpoint BEFORE the
+first publish (`onboard_verify`) — non-loopback `api_overrides` are refused
+loudly, tokens are scrubbed from every error. `task-composer` (free,
+disabled by default): `compose_guide` emits the versioned composer prompt,
+`compose_validate` checks the LLM draft against the frozen kernel tree
+contract (a plan with side effects and no `wait_approval` is REFUSED),
+`compose_submit` hands the approved plan to the kernel as a REAL task
+(validator, daily caps, kill switch, HITL all apply). The plan journal
+keeps who/when/how-many-steps — never the parameters.
+
 ## [0.9.2] — 2026-12-15
 
 ### Added — Wave T: the flight recorder (tarelgo-logs v1.2)

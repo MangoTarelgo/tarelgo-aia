@@ -34,7 +34,14 @@ server {
         proxy_pass http://127.0.0.1:8000;
         proxy_set_header Host $host;
         proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # v0.9.4: $remote_addr, NOT $proxy_add_x_forwarded_for — a client can
+        # send its own X-Forwarded-For and $proxy_add_x_forwarded_for would
+        # prepend that spoofed value; uvicorn (with --proxy-headers and
+        # --forwarded-allow-ips=127.0.0.1 in the systemd unit) reads the
+        # header as-is, so the login rate limiter / IP allowlist would trust
+        # a client-forged address. $remote_addr makes the header fully
+        # authoritative: it carries ONLY the address nginx saw.
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_read_timeout 120s;
     }

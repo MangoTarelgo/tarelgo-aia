@@ -2,6 +2,8 @@
 
 Every minute:
   - if kill switch is ON, nothing runs
+  - v0.8.0: agents of a PAUSED squad (kv paused_squads) are skipped —
+    one squad can rest while the rest of the pride keeps working
   - for each active AIKI binding: compute today's effective start
     (window start + deterministic jitter so behavior looks human),
     and if a run is due (within window, weekday allowed, quotas free)
@@ -94,16 +96,30 @@ def due_task(binding, agent) -> int | None:
     return None
 
 
+def _paused_squads() -> set[str]:
+    """v0.8.0: the squad pause list (kv paused_squads, comma-separated).
+    A squad here behaves like a paused agent — its bindings are skipped by
+    the scheduler while the global kill switch stays untouched. Case- and
+    whitespace-insensitive: agents match their squad label lowercased."""
+    raw = db.kv_get("paused_squads", "")
+    return {s.strip().lower() for s in raw.split(",") if s.strip()}
+
+
 def tick() -> None:
     if db.kv_get("kill_switch") == "1":
         return
+    paused = _paused_squads()
     bindings = db.q(
-        "SELECT b.* FROM bindings b JOIN agents a ON a.id=b.agent_id "
+        "SELECT b.*, a.squad AS agent_squad FROM bindings b JOIN agents a ON a.id=b.agent_id "
         "WHERE a.breed='aiki' AND a.status='active' AND b.endpoint_id IS NOT NULL"
     )
     for binding in bindings:
         agent = db.one("SELECT * FROM agents WHERE id=?", [binding["agent_id"]])
         if not agent:
+            continue
+        # v0.8.0: a paused squad skips the tick — the rest of the pride
+        # keeps working. Empty squad label is never pausable.
+        if (agent["squad"] or "").strip().lower() in paused:
             continue
         state = _binding_state(binding)
         if not state["weekday_ok"]:
@@ -203,7 +219,7 @@ def snapshot() -> list[dict]:
     """Rows for the Watch page: every AIKI binding with its live state."""
     rows = db.q(
         "SELECT b.*, a.name AS agent_name, a.status AS agent_status, a.daily_limit, "
-        "e.label AS endpoint_label "
+        "a.squad AS agent_squad, e.label AS endpoint_label "
         "FROM bindings b JOIN agents a ON a.id=b.agent_id "
         "JOIN endpoints e ON e.id=b.endpoint_id "
         "WHERE a.breed='aiki' ORDER BY a.name"
@@ -219,6 +235,7 @@ def snapshot() -> list[dict]:
             "binding": dict(b),
             "agent_name": b["agent_name"],
             "agent_status": b["agent_status"],
+            "agent_squad": b["agent_squad"] or "",
             "endpoint_label": b["endpoint_label"],
             "last_run": dict(last) if last else None,
         })

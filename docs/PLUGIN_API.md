@@ -31,6 +31,9 @@ unchanged; see section 6-bis.
 2.1 (v0.7.0) adds one more OPTIONAL decision point: `provider_select` —
 a router plugin (TarelGo Ways) may pin a complete dynamic provider spec
 for a single LLM call; see section 6-ter.
+2.2 (v0.8.0) adds `ctx.pride_control()` — a pride-permitted plugin may
+read or flip the pride's run state (kill switch, squad pauses); see
+section 6-quater.
 
 ## 1. Layout
 
@@ -338,6 +341,28 @@ The bundled reference router is the Pro plugin **ways-pro** (TarelGo
 Ways): named routes with Fernet-stored keys, per-agent bindings (AIA /
 AIKI / NEURO or one agent), failover chains ("local first, cloud
 backup"), connection tests and a usage ledger.
+
+### Pride control — `ctx.pride_control` (API 2.2, v0.8.0)
+
+The panel's Kill switch and the Patrol page's Squad control are levers a
+transport plugin may pull from the admin's chat — the phone is where
+"stop everything NOW" actually happens. A plugin with `permissions.pride`
+calls:
+
+    ctx.pride_control("state")                          # read only
+    ctx.pride_control("stop_all", by="telegram:42")     # kill switch ON
+    ctx.pride_control("resume_all", by="telegram:42")   # kill switch OFF
+    ctx.pride_control("squad_pause", squad="forum-swarm", by="telegram:42")
+    ctx.pride_control("squad_resume", squad="forum-swarm", by="telegram:42")
+
+Every flip lands in the event bell with the actor ("telegram:42"); a
+paused squad simply skips its scheduler ticks (the agents stay active in
+the registry); the global kill switch stops everything and the runner
+refuses to start anything while it is ON. Anything else than the five
+actions above raises ValueError; the whole call is permission-gated —
+without `pride` it raises PermissionDenied. The bundled user is the free
+plugin **telegram-link** (`/stop`, `/go`, `/squads`,
+`/squad <name> off|on`).
 
 ## 7. Compatibility rules
 

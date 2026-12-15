@@ -18,6 +18,9 @@
         have safe defaults. After saving an AIKI, open it and add a <b>binding</b>
         (connect + schedule) and at least one <b>task</b> (action tree) — without
         them it has nothing to do.</p>
+        <p><b>Squads</b> (v0.8.0): give several agents the same squad label and
+        one AIA leads teams — pause/release a whole team on the Patrol page
+        (or from chat: /squad forum-swarm off) while the rest keeps working.</p>
       </div>
     </details>
     <form method="get" class="row-form">
@@ -32,6 +35,12 @@
         <option value="">All statuses</option>
         {% for s in ['active','paused','quarantine','archived'] %}
         <option value="{{ s }}" {{ 'selected' if status_f==s }}>{{ s }}</option>
+        {% endfor %}
+      </select>
+      <select name="squad" title="v0.8.0: filter by squad — the team label several agents share; a whole squad can be paused on the Patrol page">
+        <option value="">All squads</option>
+        {% for s in squads %}
+        <option value="{{ s }}" {{ 'selected' if squad_f==s }}>{{ s }}{% if s|lower in paused_squads|map('lower') %} (paused){% endif %}</option>
         {% endfor %}
       </select>
       <button class="btn ghost">Filter</button>
@@ -57,6 +66,7 @@
       {{ th('Name', 'name', sort, dir) }}
       {{ th('Role', 'breed', sort, dir) }}
       {{ th('Status', 'status', sort, dir) }}
+      <th title="v0.8.0: the team label — pause/release the whole team on the Patrol page">Squad</th>
       <th>Family/Category</th>
       {{ th('Runs ok/fail', 'runs', sort, dir) }}
       {{ th('Last seen', 'seen', sort, dir) }}
@@ -72,6 +82,7 @@
         <td><span class="badge {{ 'blue' if r.breed=='aia' else ('green' if r.breed=='aiki' else 'cyan') }}"
                   title="{{ role_tips[r.breed] }}">{{ breeds[r.breed] }}</span></td>
         <td><span class="badge {{ 'green' if r.status=='active' else ('amber' if r.status=='paused' else ('red' if r.status=='quarantine' else 'grey')) }}" title="quarantine — set automatically after repeated failures; Clear Quarantine releases the agent and resets the failure counter">{{ r.status }}</span>{% if r.status=='quarantine' and r.fail_count %}<div class="muted small mono" title="Consecutive failures; a successful run also resets it">fails: {{ r.fail_count }}</div>{% endif %}</td>
+        <td class="small">{% if r.squad %}<span class="badge cyan" title="Squad: pause/release the whole team on the Patrol page (or /squad {{ r.squad }} off|on in chat)">{{ r.squad }}</span>{% else %}<span class="muted">—</span>{% endif %}</td>
         <td class="small">{{ r.family or r.category or '—' }}</td>
         <td class="mono">{{ stats[r.id].ok }}/{{ stats[r.id].fail }}</td>
         <td class="mono small">{{ r.last_seen or 'never' }}</td>
@@ -95,7 +106,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="9" class="muted">Nobody here yet — create the first agent or import a YAML block.</td></tr>
+      <tr><td colspan="10" class="muted">Nobody here yet — create the first agent or import a YAML block.</td></tr>
     {% endfor %}
     </tbody>
   </table>

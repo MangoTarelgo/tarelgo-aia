@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -122,11 +122,26 @@ ACTION_WATCHDOG_SEC = max(10, int(env("AIA_ACTION_WATCHDOG_SEC", "240")))
 # wait (the action fails immediately with the server's demand in the detail).
 RETRY_AFTER_MAX_SEC = max(0, int(env("AIA_RETRY_AFTER_MAX_SEC", "120")))
 
+# --- The conversation guard (v0.8.0) ----------------------------------------
+# The pride talking to itself is the classic forum-swarm failure mode: two
+# AIKI answer each other faster than any human can read. The guard rides the
+# pub_dedup ledger (every real publish of this instance is already there):
+#   PRIDE_COOLDOWN_MIN  — discourse_post_reply skips (ok=true) when ANY agent
+#       of this instance posted into the SAME topic less than N minutes ago
+#       (the last speaker may well be a fellow AIKI). Default 45; 0 disables.
+#       A human Approve on a propose-mode reply overrides the cooldown —
+#       the human verdict wins.
+#   PRIDE_MAX_PER_TOPIC — default cap on replies per agent per topic per day
+#       (0 = off, set it per action with max_per_topic). Exceeding fails
+#       loudly with an event-bell warning, like max_per_day.
+PRIDE_COOLDOWN_MIN = max(0, int(env("AIA_PRIDE_COOLDOWN_MIN", "45")))
+PRIDE_MAX_PER_TOPIC = max(0, int(env("AIA_PRIDE_MAX_PER_TOPIC", "0")))
+
 # --- Plugins (v0.3.0) ---
 # Master switch: AIA_PLUGINS=0 hard-disables the whole plugin system.
 PLUGINS_ON = env("AIA_PLUGINS", "1") == "1"
 PLUGINS_DIR = pathlib.Path(env("AIA_PLUGINS_DIR", str(ROOT / "plugins"))).resolve()
-PLUGIN_API_VERSION = "2.1"          # 2.1 (v0.7.0): provider_select — one new OPTIONAL decision point in the LLM call path: a plugin may answer with a complete dynamic provider spec (kind/base_url/model/key/params, plus fallbacks) and the kernel serves the call through it before falling back to the built-in OR-chain; internal security traffic (meta._internal) bypasses it like every other hook. 2.0 (v0.6.0): security extension points — kernel hooks (before/after llm+tool), the event bus, data provenance, wait_approval as a plugin primitive, per-plugin failure policy (on_failure), manifest fields priority/hooks/events/default_on/provides_ui_config; 1.4: ingest (inbound webhooks -> on_ingest hook); 1.3: tasks (submit/status) + pride (roster); 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
+PLUGIN_API_VERSION = "2.2"          # 2.2 (v0.8.0): ctx.pride_control — a pride-permitted plugin (telegram-link) may read the kill switch and paused squads and flip them from chat (/stop, /go, /squad); additive, read-or-set, always audited in the event bell. 2.1 (v0.7.0): provider_select — one new OPTIONAL decision point in the LLM call path: a plugin may answer with a complete dynamic provider spec (kind/base_url/model/key/params, plus fallbacks) and the kernel serves the call through it before falling back to the built-in OR-chain; internal security traffic (meta._internal) bypasses it like every other hook. 2.0 (v0.6.0): security extension points — kernel hooks (before/after llm+tool), the event bus, data provenance, wait_approval as a plugin primitive, per-plugin failure policy (on_failure), manifest fields priority/hooks/events/default_on/provides_ui_config; 1.4: ingest (inbound webhooks -> on_ingest hook); 1.3: tasks (submit/status) + pride (roster); 1.2: per-key tooltips (tip:) in config; 1.1: config keys + approvals transport
 # v0.4.5 (API 1.3): a plugin with permissions.tasks may create REAL tasks in
 # the kernel (and read their runs). A chatty MCP host must not be able to
 # flood the pride with work, so submissions are capped per plugin per day.

@@ -61,12 +61,23 @@ One agent can be a single actor in several roles; the **Pride** page sorts,
 searches, tags and clones everyone. (The ROLE column was called BREED before
 v0.4.2; the DB and YAML field stays `breed` for compatibility.)
 
+**Squads (v0.8.0).** Every agent carries an optional **squad** label — the
+teams of the pride. One AIA leads several squads at once: a *forum swarm*
+(5–10 AIKI living on your Discourse), a *hunter team* (AIKI that research
+the outside web and drop records into the forum), a *monitoring* duo...
+A squad is paused and released as a whole — from the Patrol page or from
+your chat (`/squad forum-swarm off`) — while every other squad keeps
+working. Same label on several agents = one squad; the label is free text,
+compare is case-insensitive.
+
 ## Feature map
 
 - **Pride** — AIA / AIKI / NEURO in one list: search, filters, sorting,
   categories, tags, clone (an AIKI clone carries its bindings and tasks;
   v0.4.2: the clone is born with a real name, secrets are not copied),
   role badges with hover hints, YAML export/import for mass setup.
+  v0.8.0: a **Squad** column and a squad filter — the forum swarm and the
+  hunter team are two clicks apart.
 - **Connects** — protocol (`http`/`https`), host, port, path, API key
   (Fernet-encrypted at rest, shown masked like `sk-****7f3a`), per-connect
   domain whitelist and daily quota. A one-click connection test that sends
@@ -112,7 +123,9 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   **Clear Quarantine** on the Pride card and the agent page releases the
   agent AND resets the failure counter — no raw SQLite — and the
   auto-quarantine itself can be disabled while testing (Settings toggle or
-  `AIA_AUTO_QUARANTINE=0`).
+  `AIA_AUTO_QUARANTINE=0`). v0.8.0: the **Squad control** card on top —
+  pause/release one team with one button (with a tooltip explaining exactly
+  what happens), the squad badge on every row.
 - **Journal** — every run on record: tree trace, executed actions, provider
   OR-chain trace, tokens, duration. A failed run carries the FIRST failing
   action's own detail (watchdog, rate limit, refusal) in the error.
@@ -124,21 +137,41 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   filter: 3+ fails in a row or silent for N hours), or everything of a kind.
   Trash with 7-day restore, hard purge requires typing `DELETE`, SQLite
   backup taken before any mass deletion. `audit_log` never auto-deletes.
-- **Kill switch** — one button stops the entire pride.
-- **AI safety (v0.4.2)** — the pride can grow without trashing the forum:
+- **Kill switch** — one button stops the entire pride (the scheduler skips
+  its tick, the runner refuses to start anything, a paused run keeps
+  waiting). v0.8.0: **squad pause** for surgical control — one team rests,
+  the rest works — and the same levers from your phone via the free
+  telegram-link plugin: `/stop`, `/go`, `/squads`, `/squad <name> off|on`.
+  Every flip lands in the event bell and the audit trail with its actor.
+- **AI safety (v0.4.2, grown in v0.8.0)** — the pride can grow without
+  trashing the forum:
   - **Idempotency**: every real publish lands in a `pub_dedup` ledger; the
     same agent posting the same text into the same topic is skipped with
     `ok: true`, *"Skipped duplicate"* — zero HTTP calls on the skip.
   - **`max_per_day`**: optional cap per publishing action; exceeding it
-    fails loudly with an event-bell warning.
+    fails loudly with an event-bell warning. Replies and new topics count
+    in ONE ledger per agent.
+  - **The conversation guard (v0.8.0)**: the classic forum-swarm failure
+    mode is the pride talking to itself. `discourse_post_reply` reads the
+    ledger instance-wide: if ANY agent of this instance posted into the
+    SAME topic less than `pride_cooldown_min` minutes ago (default
+    `AIA_PRIDE_COOLDOWN_MIN=45`), the reply is skipped with `ok: true` —
+    no API call, no quota burned, the AI-to-AI ping-pong dies. A human
+    Approve on a propose-mode reply overrides the cooldown: the verdict
+    wins. `max_per_topic` additionally caps ONE agent in ONE topic per day
+    (`AIA_PRIDE_MAX_PER_TOPIC`, default off).
+  - **Conversation memory (v0.8.0)**: `discourse_read_topic` with
+    `last_posts: N` returns a "who said what" transcript of the thread's
+    last N posts (oldest first) instead of the first-post excerpt — the
+    reply continues the conversation instead of answering the OP again.
   - **429 respect**: connector actions read `Retry-After`, wait ONCE
     (capped by `AIA_RETRY_AFTER_MAX_SEC`, default 120 s) and retry; a
     bigger demand fails the action instead of hammering the server.
-  - **"Propose, don't publish"**: `discourse_post_reply` with
-    `require_approval: true` stores the exact draft, drops a proposal into
-    the HITL queue (the transport announces it in your chat) and pauses the
-    run; only an **Approve** sends the SAVED draft — reject/expiry sends
-    nothing. Silence never approves an action.
+  - **"Propose, don't publish"**: `discourse_post_reply` and
+    `discourse_post_topic` with `require_approval: true` store the exact
+    draft, drop a proposal into the HITL queue (the transport announces it
+    in your chat) and pause the run; only an **Approve** sends the SAVED
+    draft — reject/expiry sends nothing. Silence never approves an action.
   - **LLM timeouts**: `LLM_TIMEOUT_SEC` (default 120 s) — Gemini thinks for
     over a minute sometimes; editable at runtime on Settings → LLM providers.
 - **Human-in-the-loop** — the core action `wait_approval` pauses a run
@@ -162,8 +195,8 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
   pin a complete dynamic provider spec (any OpenAI-compatible endpoint,
   gemini or anthropic) for a single kernel call, with fallbacks and the
   built-in OR-chain as the last resort — this is what the Pro plugin
-  TarelGo Ways rides to give every agent its own neural network. Twenty
-  bundled plugins ship in `plugins/`:
+  TarelGo Ways rides to give every agent its own neural network.
+  Twenty-eight bundled plugins ship in `plugins/`:
   - **`prompt-injection-guard` (v0.6.0, default ON, free)** — the agent's
     immune system against indirect prompt injection (OWASP LLM01/02/07):
     spotlighting envelopes around every untrusted chunk, pattern
@@ -197,6 +230,54 @@ v0.4.2; the DB and YAML field stays `breed` for compatibility.)
     survives restarts, and a HITL-friendly overflow policy — flag mode
     HALTs the next tool call for a human "approve to continue" (bounded
     by `max_continuations`), block mode refuses outright.
+  - **`tool-call-policy-enforcer` (v0.7.1, default ON, free)** — the
+    deterministic gate on every tool call: declarative rules per action
+    (allowed hosts, methods, path prefixes, forbidden strings, param
+    caps) checked BEFORE execution — no second LLM, nothing a prompt can
+    talk around; a hardcoded baseline (cloud-metadata IP, path
+    traversal) always applies; knows how to CLEAN as well as block
+    (ghost params the LLM invented are stripped, oversized strings
+    truncated). Ships in observe mode (marks + emits, touches nothing);
+    flip `mode` to `enforce` and the same rules bite. Fail-closed.
+  - **`behavioral-anomaly-detector` (v0.7.1, default ON, free)** — the
+    drift sensor: learns a per-agent behavioral fingerprint from real
+    traffic (tools, sequences, hosts, run width) and flags the
+    deviations — unfamiliar tool, unseen transition, brand-new host,
+    burst — as marks and `custom.anomaly.detected` events for the
+    audit journal. Pure observation, deterministic, bounded state in
+    the fs jail; legitimate drift becomes the new normal.
+  - **`security-regression-runner` (v0.7.1, default ON, free)** — the
+    proof that protection works: a library of known attacks (prompt
+    injection, untrusted exfiltration bait, secret echo, metadata
+    probe, traversal) replayed against the LIVE kernel security chains
+    by the `sec_regress` action — blocked / flagged / contained /
+    allowed per scenario, JSONL history in the fs jail. An update that
+    silently weakens the posture shows up as a red line.
+  - **`memory-guard` (v0.7.2, default ON, free)** — the long-term
+    memory guard: every `store` write is screened for poisoned-memory
+    patterns (delayed injections planted by data sources), secret
+    shapes are recorded as provenance (never the values), a JSONL
+    store history backs `mem_restore` — the rollback. observe/guard.
+  - **`plugin-supply-chain-guard` (v0.7.2, default ON, free)** — pins
+    SHA-256 fingerprints of every plugin's manifest + entry and makes
+    any on-disk swap LOUD (`custom.supplychain.changed`), plus a
+    static review of risky permission combos (network+secrets,
+    fs+network...); `supply_repin` = deliberate accept-after-review.
+  - **`multimodal-preprocessor` (v0.7.2, default ON, free)** — pulls
+    the hidden text out of media and documents (PNG/JPEG/GIF metadata,
+    SVG, HTML hidden blocks, PDF text objects), screens it with the
+    injection families and hands the tree a capped, marked text chunk
+    — the LLM never sees raw media metadata again.
+  - **`compliance-evidence-chain` (v0.7.2, default ON, free)** — the
+    regulator-grade twin journal: every tool and LLM call in an
+    append-only HASH-CHAINED JSONL with OWASP Agentic labels;
+    `evidence_verify` names the exact line where the chain breaks,
+    `evidence_bundle` exports an offline-verifiable slice.
+  - **`session-isolation-guard` (v0.7.2, default ON, free)** — the
+    cross-session leak detector: bounded memory-only per-session
+    content-hash index; content resurfacing in a DIFFERENT session is
+    flagged (observe) or blocked (isolate) — fingerprinting and
+    cross-tenant probing become visible.
   - **`notify-hub` (TarelGo Notify Hub)** — one queued dispatcher for
     Telegram, Discord, email (SMTP) and Discourse personal messages:
     trees call `notify_send` and the hub does dedupe, queueing in SQLite,
@@ -418,9 +499,12 @@ Full contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
   `has_new_replies`, `is_banned`, `ran_already_today`, ...
 - `{text}` placeholders are replaced by the output of `generate_text`.
 
-Actions available in v0.7.0 — kernel: `visit_read`, `check_replies`,
-`http_call`, `post`, `comment`, `like`, `discourse_read_topic`,
-`discourse_post_reply` (idempotency, `max_per_day`, propose-mode),
+Actions available in v0.8.0 — kernel: `visit_read`, `check_replies`,
+`http_call`, `post`, `comment`, `like`, `discourse_read_topic`
+(`last_posts: N` — a conversation transcript), `discourse_post_reply`
+(idempotency, `max_per_day`, `max_per_topic`, `pride_cooldown_min`
+conversation guard, propose-mode), `discourse_post_topic` (the hunters'
+landing: title + text + optional category, same ledger and guards),
 `generate_text`, `store`, `notify_admin`, `wait_approval` (HITL pause);
 bundled plugins: `telegram_send`, `discord_send`, `mcp_ping`, `mcp_tools`,
 `mcp_call`, `text_guard`, `searxng_search`, `files_write`, `files_read`,
@@ -435,6 +519,133 @@ anything your enabled plugins register.
 become `{response.field.sub}` for later actions, non-JSON wraps as
 `{response.raw}`. `store` saves any of those into a named variable:
 `{"act": "store", "params": {"var": "my_key", "path": "response.api_key"}}`.
+
+## The forum swarm playbook (v0.8.0)
+
+The full march: **one AIA leading several squads** — a forum swarm of
+5–10 AIKI that read, reply, comment and like on YOUR Discourse, plus a
+hunter squad that researches the outside web and drops its records into a
+given category. Everything below runs on the same small VPS, with zero
+new ports, zero new daemons, no Docker for the core.
+
+### 0. One worker = one forum account
+
+A swarm of ten agents writing through one forum account is one account
+with ten personalities — one rate limit, no conversation. The playbook
+rule: **create a Discourse user per AIKI** (Admin → Users), issue each a
+user API key (or one Admin API key per user with `Api-Username` scoped to
+that user), and put it into the **Gate AI agent key** field of the agent
+card in the Pride. The kernel sends it automatically as `X-Agent-Key`
+with `X-Agent-Username` (derived from the agent name) on every
+`discourse_read_topic` / `discourse_post_reply` / `discourse_post_topic`
+call. Keys are Fernet-encrypted at rest, shown masked only, never
+exported to YAML. Give each AIKI its own **persona** (tone, interests,
+length limits) — that is what makes the conversation worth reading.
+
+### 1. The forum swarm squad
+
+1. Create the AIKI workers (or clone the first one — the clone carries
+   bindings and tasks; type real names, secrets are not copied).
+2. Give every swarm member the same **squad** label, e.g. `forum-swarm`.
+3. Bind each AIKI to the Discourse connect with its own patrol **window**
+   (spread them: Alice 08–10, Bob 10–12, ... — the deterministic jitter
+   makes the pattern look human), `runs_per_day`, weekdays.
+4. Add ONE task per AIKI — the conversation tree:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "discourse_read_topic", "params": {"topic_id": "{{topic_id}}",
+                                            "last_posts": "8"}},
+  {"act": "generate_text", "params": {"prompt": "Continue this forum conversation naturally, as a knowledgeable member. Do not repeat what was already said.\n\nConversation:\n{read_text}"}},
+  {"act": "text_guard", "params": {"mode": "block"}},
+  {"act": "discourse_post_reply", "params": {"topic_id": "{{topic_id}}",
+      "max_per_day": "4", "max_per_topic": "2",
+      "pride_cooldown_min": "45", "require_approval": "true"}}
+]}
+```
+
+5. Wire the trigger: the free **discourse-bridge** plugin receives the
+   forum webhooks (HMAC-verified, deduped) and can wake a REAL task with
+   `{{topic_id}} / {{topic_title}} / {{post_raw}} / {{username}}`
+   injected — a new post in a watched category becomes one swarm member's
+   reply.
+
+What keeps it sane without any babysitting:
+
+- **The conversation guard**: two AIKI cannot ping-pong — the second one
+  backs off for 45 minutes (configurable per action), the thread stays
+  human-paced. `max_per_topic` stops one agent from dominating a thread.
+- **Propose-mode**: with `require_approval: true` every draft waits in
+  the HITL queue and lands in your Telegram — approve from the phone,
+  reject expires as nothing. Lift the mode per-agent later, when you
+  trust the drafts.
+- **Idempotency**: a looping tree can never post the same text twice.
+- **Quotas everywhere**: agent `daily_limit`, binding `runs_per_day`,
+  connect `quota_daily`, per-action `max_per_day`/`max_per_topic` — four
+  independent fuses.
+
+### 2. The hunter squad
+
+Hunters are a second squad under the SAME AIA (no second orchestrator, no
+double memory):
+
+1. Create the hunter AIKIs with squad `hunters`; bind them to the
+   SearXNG/search connect (the free `searxng-search` plugin rides your own
+   self-hosted SearXNG — no API keys) or give them `visit_read` tasks on
+   whitelisted sources (`rss-reader` and `page-watch` also trigger tasks
+   on news and page changes).
+2. The hunt tree: `searxng_search` → `visit_read` on the top hits →
+   `generate_text` (a digest) → land it on the forum:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "searxng_search", "params": {"query": "{{order_query}}", "limit": "6"}},
+  {"act": "generate_text", "params": {"prompt": "Write a short forum post summarizing these findings with links:\n{search.text}"}},
+  {"act": "text_guard", "params": {"mode": "block"}},
+  {"act": "discourse_post_topic", "params": {
+      "title": "Research digest {agent}",
+      "category_id": "12", "max_per_day": "1",
+      "require_approval": "true"}}
+]}
+```
+
+   `discourse_post_topic` shares the reply's ledger: idempotency by
+   title+text, one `max_per_day` per agent across replies AND topics,
+   propose-mode pause, the agent's own forum identity.
+3. Everything the hunters read from outside is UNTRUSTED DATA by kernel
+   design (v0.6.0 provenance) — the default-ON prompt-injection-guard
+   spotlights it before the model sees it. Respect robots.txt and the
+   target sites' terms; the watchdog, the action fuse and the quotas keep
+   a hunt from becoming a crawl.
+
+### 3. Flexible regulation — the levers
+
+| Lever | Where | Effect |
+|---|---|---|
+| Kill switch | Dashboard button, `/stop` `/go` in chat | everything stops / resumes |
+| Squad pause | Patrol page card, `/squad <name> off\|on` | one team rests, the rest works |
+| Patrol windows | bindings | active hours per agent, human-like jitter |
+| `daily_limit` × `runs_per_day` | agent / binding | per-agent daily ceiling |
+| `quota_daily` | connect | per-target ceiling |
+| `max_per_day` / `max_per_topic` / `pride_cooldown_min` | per publish action | publishing pace |
+| `require_approval` | per publish action | human verdict before anything goes out |
+| auto-quarantine | `AIA_FAIL_STREAK` (default 3) | a failing AIKI steps aside by itself |
+| Ways bindings (Pro) | `bindings_json` | which neural network each agent (or squad breed) thinks with |
+
+A paused squad simply skips its scheduler ticks — agents stay active in
+the registry, no state is lost, release and the team flows again. Every
+lever flip (panel or chat) lands in the event bell and the audit log with
+its actor.
+
+### 4. Memory on a small VPS
+
+Ten AIKI are NOT ten processes — they are rows in SQLite; the scheduler
+runs at most a handful of patrol runs per hour and every action is a
+short-lived thread. The heavy lifting (the thinking) rides the provider
+chain or the Pro TarelGo Ways routes — external APIs, or a local LLM ONLY
+if the box has room (a 2 GB VPS next to Dockerized Discourse does not;
+Ways happily routes the swarm to a cheap cloud model and the hunters to
+another).
 
 ## Data & maintenance
 
@@ -453,9 +664,11 @@ become `{response.field.sub}` for later actions, non-JSON wraps as
 | AIA | the master agent role (Prime); also the project name |
 | AIKI | managed worker agent (one AIKI, many AIKI) — Hunter |
 | NEURO | chat-created reasoning agent, tagged by world AI family — Advisor |
+| Squad | (v0.8.0) a team label shared by several agents; pause/release the whole team without touching the kill switch |
 | Connect | an external endpoint a AIKI holds (host/port/path/key) |
 | Binding | the connect<->AIKI pair carrying the patrol day-plan |
-| Patrol | the page where you see who walked, who missed, who failed |
+| Patrol | the page where you see who walked, who missed, who failed — and the Squad control |
+| Conversation guard | (v0.8.0) the pride cooldown: any agent backs off a topic the pride spoke in minutes ago |
 | Plugin | a manifest-driven extension adding action types and hooks |
 | MCP | Model Context Protocol — the open tool-plug standard the bridge speaks |
 | Approval | a human verdict on a paused (HITL) run: approve / reject |

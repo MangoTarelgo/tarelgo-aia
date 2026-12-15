@@ -29,6 +29,8 @@
         <input name="category" value="{{ a.category if a else '' }}" placeholder="e.g. social, monitoring, content">
         <label title="Comma-separated search tags, e.g. demo,scout. Purely organizational.">Tags (comma-separated)</label>
         <input name="tags" value="{{ a.tags if a else '' }}" placeholder="demo,scout">
+        <label title="v0.8.0: the team this agent belongs to — one AIA leads several squads (a forum swarm, a hunter team...). The Watch page can PAUSE and RELEASE a whole squad without touching the global kill switch; from chat: /squad &lt;name&gt; off|on. Same label on several agents = one squad.">Squad (team label)</label>
+        <input name="squad" value="{{ a.squad if a else '' }}" placeholder="e.g. forum-swarm, hunters">
         <label title="Max scheduled runs per day for this agent. Quotas of its connects also apply.">Daily limit (runs/day)</label>
         <input name="daily_limit" type="number" min="1" value="{{ a.daily_limit if a else 1 }}">
       </div>
@@ -53,7 +55,7 @@
         </select>
         <label title="Optional model id overriding the provider default, e.g. gemini-2.5-flash.">Model override</label>
         <input name="model" value="{{ a.model if a else '' }}" class="mono">
-        <label title="Discourse identity key issued by TarelGo Gate AI. The discourse_read_topic / discourse_post_reply actions send it automatically as X-Agent-Key (the username is derived from the agent name: aia_scribe_15 etc.). Stored encrypted; type a new value to rotate, leave empty to keep the stored one.">Gate AI agent key {% if a and mask %}(stored as <span class="mono">{{ mask }}</span>; type a new value to rotate){% elif a %}(not set — discourse_* actions will refuse to publish){% endif %}</label>
+        <label title="Discourse identity key of THIS agent's own forum account (v0.8.0 playbook: one worker = one account). Sent automatically as X-Agent-Key by the discourse_read_topic / discourse_post_reply / discourse_post_topic actions (the username is derived from the agent name: aia_scribe_15 etc.). Stored encrypted; type a new value to rotate, leave empty to keep the stored one.">Gate AI agent key {% if a and mask %}(stored as <span class="mono">{{ mask }}</span>; type a new value to rotate){% elif a %}(not set — discourse_* actions will refuse to publish){% endif %}</label>
         <input name="gate_key_new" class="mono" placeholder="ak-... (issued by Gate AI)" autocomplete="off">
         <label title="Internal notes for the admin. Agents never see this field.">Notes</label>
         <input name="notes" value="{{ a.notes if a else '' }}">

@@ -113,7 +113,41 @@ def watch(request: Request):
             "created": b.get("created_at") or "",
         }[sort]
     rows = sorted(rows, key=key, reverse=(d == "desc"))
-    return render(request, "watch.html", {"rows": rows, "sort": sort, "dir": d})
+    # v0.8.0: squads on the patrol page — pause/release one team without
+    # touching the global kill switch.
+    squads = [r["squad"] for r in
+              db.q("SELECT DISTINCT squad FROM agents WHERE squad<>'' ORDER BY squad COLLATE NOCASE")]
+    paused = [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()]
+    return render(request, "watch.html", {"rows": rows, "sort": sort, "dir": d,
+                                          "squads": squads, "paused_squads": paused})
+
+
+@router.post("/squads/pause")
+async def squad_pause(request: Request):
+    """v0.8.0: pause or release ONE squad (the forum swarm goes quiet, the
+    hunter team keeps working). Case-insensitive label; the global kill
+    switch is untouched. Audited + announced in the event bell."""
+    form = await form_of(request)
+    squad = " ".join((form.get("squad") or "").split())[:40]
+    state = (form.get("state") or "").strip()
+    if not squad or state not in ("on", "off"):
+        return RedirectResponse(PANEL + "/watch?err=Squad+and+state+required", status_code=302)
+    current = [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()]
+    key = squad.lower()
+    rest = [s for s in current if s.strip().lower() != key]
+    if state == "on" and key not in [s.lower() for s in rest]:
+        rest.append(squad)
+    db.kv_set("paused_squads", ",".join(rest))
+    n = db.one("SELECT COUNT(*) c FROM agents WHERE squad<>'' AND lower(squad)=?", [key])
+    if state == "on":
+        db.event("warn", "watch",
+                 f"Squad '{squad}' paused — {n['c'] if n else 0} agent(s) skip the schedule "
+                 f"(kill switch untouched)")
+        audit(request, "squad.pause", squad)
+    else:
+        db.event("info", "watch", f"Squad '{squad}' released — the team may run again")
+        audit(request, "squad.resume", squad)
+    return RedirectResponse(request.headers.get("referer") or PANEL + "/watch", status_code=302)
 
 
 @router.get("/journal")

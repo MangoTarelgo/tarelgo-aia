@@ -4,6 +4,199 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.8.0] — 2026-12-14
+
+### Added — Wave P: the forum swarm (squads + the conversation guard + the hunters' landing)
+
+The pride grows into a managed multi-team formation. One AIA now leads
+SEVERAL squads at once (a forum swarm on your Discourse, a hunter team on
+the outside web), the classic AI-to-AI ping-pong dies at the kernel level,
+and the hunters finally have a landing action. Plugin API 2.1 → **2.2**
+(one additive primitive, `ctx.pride_control`); 28 bundled plugins (the
+free `telegram-link` rides 2.2 with the chat levers).
+
+- **Squads (core)** — every agent carries an optional `squad` label
+  (in-place migration; the form, the registry filter/column, clone and
+  YAML export/import all carry it). `scheduler.tick()` skips the agents
+  of a paused squad (`kv paused_squads`, case-insensitive) while the rest
+  of the pride keeps working; the Patrol page gained a **Squad control**
+  card (pause/release with a tooltip) and a squad badge per row.
+- **The conversation guard (core, kernel-level by design — the write
+  path stays where the idempotency ledger lives)**:
+  - `discourse_post_reply` reads `pub_dedup` instance-wide:
+    `pride_cooldown_min` (default `AIA_PRIDE_COOLDOWN_MIN=45`) skips the
+    reply with `ok=true`, zero HTTP calls and no quota burned, when ANY
+    agent of this instance posted into the SAME topic minutes ago — two
+    AIKI can no longer ping-pong. A human Approve on a propose-mode reply
+    overrides the cooldown (the verdict wins).
+  - `max_per_topic` caps ONE agent in ONE topic per day with a loud
+    refusal and an event-bell warning (default
+    `AIA_PRIDE_MAX_PER_TOPIC=0`, off).
+  - `discourse_read_topic` gained `last_posts: N` — a "who said what"
+    transcript of the thread's last N posts (oldest first, per-post cap,
+    external-origin provenance) instead of the first-post excerpt: the
+    reply continues the conversation instead of answering the OP again.
+- **`discourse_post_topic` (core action)** — the hunters' landing: creates
+  a NEW topic (title + text + optional `category_id`) via the Gate proxy
+  with the native Discourse create-topic body; same ledger, same guards
+  (idempotency by title+text with `topic_id=0`, one `max_per_day` across
+  replies AND topics, propose-mode HITL pause, per-agent identity
+  headers). `facts.posted_today` sees it as a real publish.
+- **`ctx.pride_control()` (Plugin API 2.2)** — permission-gated
+  (`permissions.pride`) read/flip of the pride's run state:
+  `state` / `stop_all` / `resume_all` / `squad_pause` / `squad_resume`;
+  every flip is announced in the event bell with the actor. The bundled
+  user is the free **telegram-link v1.1** — `/stop`, `/go`, `/squads`,
+  `/squad <name> off|on` drive the REAL levers from the phone; `/status`
+  now shows the kill switch and the paused squads.
+- **UI** — tooltips on every new control (squad field, squad filter,
+  Patrol squad card/buttons, the STOP ALL button explains the difference
+  between the kill switch and a squad pause).
+- **Docs** — the README grew the **Forum swarm playbook** (one worker =
+  one forum account, the swarm squad, the hunter squad, the regulation
+  levers table, memory notes for a 2 GB VPS); `docs/PLUGIN_API.md`
+  documents API 2.2; `.env.example` carries the two new guard variables.
+
+### Test coverage
+
+`tests/test_local_v080.py` — **55 checks, ALL GREEN**: squads (db round-trip,
+the kv parsing, the REAL scheduler tick skipping a paused squad and firing
+a free one, the snapshot), the conversation guard (skip with ok=true and
+no quota burn, the bell entry, `pride_cooldown_min: 0` disabling, the
+human-Approve override publishing the SAVED draft, `max_per_topic`
+refusal), the transcript (last-N only, oldest first, unchanged default
+behavior, N beyond the thread capped), `discourse_post_topic` (identity
+required, title required, category validated, the exact Gate body
+{title, raw, category}, the topic ledger row, idempotency, one
+max_per_day ledger, propose-mode), `pride_control` (permission gate, all
+five actions with bell entries, unknown action refused, the kill switch
+blocking the runner), the telegram-link command plumbing, plus the
+v0.7.2 suite as regression (era pins only: VERSION 0.7.2, Plugin API 2.1).
+
+## [0.7.2] — 2026-12-14
+
+### Added — Wave S4: the security finale (all default ON, free; kernel untouched)
+
+The plugin program closes: 23 → **28 bundled plugins**, the whole
+part1/part2 spec covered except `rag-embedding-guard` (honestly
+deferred: the kernel has no RAG emitters yet — the `rag.*` events are
+reserved, a plugin there would be dead code; it lands together with
+the future RAG subsystem).
+
+- **`memory-guard` v1.0** — the long-term memory guard (part1 2.1,
+  poisoned memory = delayed injection). The `store` action is the
+  agent's memory plane: every write is screened for the injection
+  families (instruction overrides, role hijacks, prompt fishing,
+  exfiltration bait, dangerous payloads, invisible characters) and
+  recorded in a JSONL store history (values capped, secret SHAPES —
+  never the secrets). observe (default) marks `meta.security.memory`
+  and emits `custom.memory.finding`; `guard` BLOCKS the poisoned write.
+  `mem_restore` re-stores the PREVIOUS value of a variable from the
+  history — the rollback the spec asks for. Priority 95, fail-closed.
+- **`plugin-supply-chain-guard` v1.0** — the supply-chain watcher
+  (part1 2.2). Pins a SHA-256 fingerprint (manifest + entry) of every
+  plugin at first sight; re-checks on every `plugin.loaded` event — a
+  file swapped on disk between restarts fires `custom.supplychain.
+  changed` and a bell entry (error level in `strict`). A static
+  permission review flags the risky combos (network+secrets,
+  fs+network, tasks+network, ingest without approvals).
+  `supply_repin` is the deliberate accept-after-review. Fail-open,
+  no network, bounded state.
+- **`multimodal-preprocessor` v1.0** — the hidden-text extractor
+  (part1 2.3), stdlib-only: PNG tEXt/iTXt/zTXt metadata chunks, JPEG
+  COM segments, GIF comments, SVG text/title/desc + comments, HTML
+  comments and display:none blocks, and the Tj/TJ text objects of
+  (raw or Flate-compressed) PDF streams. `mm_extract` hands the tree
+  a capped, screened text chunk (`run_ctx.mm_text`,
+  `facts.mm_findings`, `custom.mm.finding`); oversized files refuse.
+  Action-only: trees decide when to preprocess.
+- **`compliance-evidence-chain` v1.0** — the tamper-evident twin
+  journal (part2 2.1). Every tool call and LLM call lands in an
+  append-only HASH-CHAINED JSONL (`hash = SHA-256(prev_hash + body)`),
+  size-rotated, chain continued across rotations; entries carry a
+  coarse OWASP Agentic Top 10 label. `evidence_verify` re-walks the
+  chain (intact, or the exact seq where it breaks);
+  `evidence_bundle` exports an offline-verifiable slice. Fail-open by
+  nature — evidence never delays real traffic. Priority 950.
+- **`session-isolation-guard` v1.0** — the cross-session leak detector
+  (part2 2.2). Indexes per-session content hashes (kernel-marked
+  untrusted chunks + prompt shingles) in a BOUNDED, memory-only,
+  TTL'd window and flags any hash resurfacing in a DIFFERENT session —
+  fingerprinting and cross-tenant probing become visible. observe
+  (default) marks + emits `custom.session.overlap`; `isolate` blocks
+  the foreign-content call. Priority 95 — BEFORE prompt-injection-guard,
+  because the guard's spotlighting envelope carries a per-call nonce:
+  the RAW external content is what correlates, the envelope never does.
+
+### Tests
+
+`tests/test_local_v072.py` — **41 checks, ALL GREEN**: 28 manifests,
+the five surfaces, poisoned-memory observe/guard + mem_restore, the
+supply-chain drift + repin + risky-combo review, all four extracted
+text layers screened, the evidence chain intact over real traffic and
+broken at seq 1 by a tampered line, cross-session overlap in the real
+chain (observe + isolate), a REAL run caught by the layered defense,
+and the v0.7.1+v0.7.0 suites passing with exactly their era pins.
+
+## [0.7.1] — 2026-12-14
+
+### Added — Wave S3: security part 2, the priority trio (all default ON, free)
+
+- **`tool-call-policy-enforcer` v1.0** — deterministic policy on every
+  tool call BEFORE execution (the part2 spec: no second LLM, nothing a
+  prompt can talk around). Declarative rules per action and a global
+  fallback: `in` / `not_in` / `host_in` (wildcards) / `prefix` /
+  `prefix_deny` / `regex_deny` / `max_len` matchers plus
+  `strings_deny` forbidden tokens; a hardcoded always-on baseline (the
+  cloud metadata IP, path traversal in path-ish params) flags even with
+  an empty policy. In `enforce` mode it BLOCKS violations and CLEANS
+  the call: ghost params the LLM invented beyond the schema are
+  stripped (`strip_unknown`, kernel schema table + policy), oversized
+  strings truncated. Ships in `observe` (zero defaults: marks
+  `meta.security.enforcer`, emits `custom.enforcer.blocked` /
+  `custom.enforcer.cleaned` for the audit journal, touches nothing).
+  `wait_approval` and approved reruns always pass. Priority 90 —
+  before the guard; fail-closed.
+- **`behavioral-anomaly-detector` v1.0** — the drift sensor (part2:
+  static rules miss slow drift). Learns a per-agent behavioral
+  fingerprint from real traffic — tools, transitions (bigrams), http
+  hosts, run width — bounded state in the fs jail (one JSON file,
+  at most one write/second). After the learning window (`learn_days`,
+  0 = pure profiler) the CHECK-before-LEARN order flags:
+  `unfamiliar_tool` (seen < min_seen), `unusual_sequence` (transition
+  never recorded, after min_events), `new_host` (http_call to a host
+  the profile never saw), `burst` (more than burst_cap tool calls in
+  one run). Observation only — marks `meta.security.anomaly` and emits
+  `custom.anomaly.detected`; never blocks; the profile keeps learning
+  so legitimate drift becomes the new normal. Priority 130; fail-open.
+- **`security-regression-runner` v1.0** — the proof that protection
+  actually works (part2: defenses can silently rot during updates).
+  `sec_regress` replays a library of known attacks against the LIVE
+  kernel chains (`before_llm_call` / `before_tool_call` with the real
+  plugins in their real order; no LLM is called, nothing executes):
+  prompt-injection override (flagged/blocked by the guard), untrusted
+  leak + exfiltration bait (`contained` — the spotlighting envelope is
+  asserted structurally: with no guard the raw text passes and the
+  scenario goes red), secret echo (dlp marks), metadata probe +
+  traversal (the enforcer baseline flags), benign traffic (allowed).
+  Expectations are honest to the shipped defaults (`observe` modes) and
+  the admin tightens them as modes tighten; `scenarios_json` extends
+  the library; every report lands in a JSONL history — an update that
+  weakens the posture shows up as a red diff line.
+
+### Tests
+
+`tests/test_local_v071.py` — **40 checks, ALL GREEN**: 23 manifests,
+the trio's manifest surface, the enforcer baseline + declarative rules
+in observe and enforce (block with the rule named, ghost params
+stripped, truncation), wait_approval/approved-rerun pass, the detector
+learning window → CHECK-before-LEARN anomalies (unfamiliar tool,
+sequence, host, burst, learn_days=0), the regression runner against
+the live chains (10/10 on shipped defaults, tampered expectation fails
+the report, custom scenarios extend), a REAL run blocked by the
+enforcer in enforce mode and untouched in observe, and the v0.7.0
+suite passing with exactly its two new era pins.
+
 ## [0.7.0] — 2026-12-14
 
 ### Added — Wave W: Plugin API 2.1, the LLM-router extension point

@@ -13,6 +13,10 @@ A PluginContext is the ONLY supported way for a plugin to touch the world:
                                       and start its run (permissions.tasks)
   ctx.tasks_status(task_id, n)     -> API 1.3: last runs of one task (tasks)
   ctx.pride_list()                 -> API 1.3: the pride roster (pride)
+  ctx.pride_control(action, ...)   -> API 2.2: read or flip the pride's run
+                                      state (kill switch, squad pauses) —
+                                      how telegram-link answers /stop /go
+                                      /squad from the admin's chat (pride)
 
 Plugin API 2.0 (v0.6.0, security extension points):
   ctx.on_event(name, fn)           -> subscribe to a kernel/bus event; the
@@ -250,17 +254,72 @@ class PluginContext:
 
     def pride_list(self) -> list[dict]:
         """Plugin API 1.3 pride hook: the roster — every agent with breed,
-        status, tags and its active task count. Read-only; requires
-        permissions.pride."""
+        status, tags, its active task count and (v0.8.0) the squad label.
+        Read-only; requires permissions.pride."""
         if not self.permissions.get("pride"):
             raise PermissionDenied(
                 f"plugin '{self.plugin_name}' has no pride permission")
         rows = db.q(
-            "SELECT a.id, a.name, a.breed, a.status, a.tags, "
+            "SELECT a.id, a.name, a.breed, a.status, a.tags, a.squad, "
             "(SELECT COUNT(*) FROM tasks t WHERE t.agent_id=a.id AND "
             "t.status='active') AS active_tasks "
             "FROM agents a ORDER BY a.name")
         return [dict(r) for r in rows]
+
+    # ------------------------------------------- pride control (2.2, v0.8.0)
+    def pride_control(self, action: str, squad: str = "",
+                      by: str = "") -> dict:
+        """Plugin API 2.2 (v0.8.0): read or flip the pride's run state —
+        the same levers the panel's Kill switch and Watch page hold, for
+        transport plugins that answer from the admin's chat. Requires
+        permissions.pride. Actions (anything else refuses loudly):
+          state                    -> {"kill_switch": bool,
+                                      "paused_squads": [str, ...]}
+          stop_all                 -> kill switch ON, everything stops
+          resume_all               -> kill switch OFF
+          squad_pause (squad=...)  -> one squad stops skipping the schedule
+          squad_resume (squad=...) -> one squad runs again
+        Every flip lands in the event bell with the actor ("telegram:123").
+        Returns the fresh state dict."""
+        if not self.permissions.get("pride"):
+            raise PermissionDenied(
+                f"plugin '{self.plugin_name}' has no pride permission")
+        actor = (by or self.plugin_name)[:60]
+        if action == "state":
+            pass
+        elif action == "stop_all":
+            db.kv_set("kill_switch", "1")
+            db.event("warn", "kill-switch",
+                     f"KILL SWITCH ENGAGED by {actor} — the whole pride stops")
+        elif action == "resume_all":
+            db.kv_set("kill_switch", "0")
+            db.event("info", "kill-switch",
+                     f"Kill switch released by {actor} — the pride may run again")
+        elif action in ("squad_pause", "squad_resume"):
+            label = " ".join((squad or "").split())[:40]
+            if not label:
+                raise ValueError("squad_pause/squad_resume need a squad label")
+            current = [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()]
+            key = label.lower()
+            rest = [s for s in current if s.strip().lower() != key]
+            if action == "squad_pause" and key not in [s.lower() for s in rest]:
+                rest.append(label)
+            db.kv_set("paused_squads", ",".join(rest))
+            n = db.one("SELECT COUNT(*) c FROM agents WHERE squad<>'' AND lower(squad)=?",
+                       [key])
+            if action == "squad_pause":
+                db.event("warn", "watch",
+                         f"Squad '{label}' paused by {actor} — "
+                         f"{n['c'] if n else 0} agent(s) skip the schedule")
+            else:
+                db.event("info", "watch",
+                         f"Squad '{label}' released by {actor} — the team may run again")
+        else:
+            raise ValueError(f"unknown pride_control action: {action}")
+        return {
+            "kill_switch": db.kv_get("kill_switch") == "1",
+            "paused_squads": [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()],
+        }
 
     # ------------------------------------------- event bus + approvals (2.0)
     def on_event(self, event: str, fn) -> bool:

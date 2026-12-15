@@ -27,6 +27,9 @@ CREATE TABLE IF NOT EXISTS agents(
   fail_count INTEGER DEFAULT 0,      -- v0.3.6: consecutive failures; reset by a success or Clear Quarantine
   gate_key TEXT DEFAULT '',          -- v0.4.1: Gate AI agent key (Discourse identity), Fernet-encrypted;
                                      -- sent as X-Agent-Key by discourse_read_topic / discourse_post_reply
+  squad TEXT DEFAULT '',             -- v0.8.0: squad label (a forum swarm, a hunter team...). One AIA
+                                     -- leads several squads; a whole squad can be paused/resumed
+                                     -- without touching the global kill switch (kv paused_squads).
   created_at TEXT DEFAULT (datetime('now')),
   last_seen TEXT);
 CREATE TABLE IF NOT EXISTS endpoints(
@@ -317,6 +320,10 @@ def _migrate(con: sqlite3.Connection) -> None:
     # send it as X-Agent-Key automatically; no keys hardcoded in trees.
     if "gate_key" not in acols:
         con.execute("ALTER TABLE agents ADD COLUMN gate_key TEXT DEFAULT ''")
+    # v0.8.0: squads — several teams under one AIA (a forum swarm, a hunter
+    # team); a whole squad is paused/resumed from the panel or /stop chat.
+    if "squad" not in acols:
+        con.execute("ALTER TABLE agents ADD COLUMN squad TEXT DEFAULT ''")
 
 
 def init() -> None:

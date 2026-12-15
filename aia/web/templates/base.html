@@ -54,7 +54,7 @@
       <form method="post" action="{{ panel }}/killswitch" class="killform"
             onsubmit="return confirm('{{ 'Release kill switch and let the pride run?' if kill else 'STOP THE ENTIRE PRIDE right now?' }}')">
         <input type="hidden" name="_csrf" value="{{ csrf }}">
-        <button class="btn {{ 'go' if kill else 'danger' }}">{{ 'RESUME PRIDE' if kill else 'STOP ALL' }}</button>
+        <button class="btn {{ 'go' if kill else 'danger' }}" title="{{ 'Release the kill switch — the scheduler may run the pride again' if kill else 'Emergency stop: the scheduler and every run stop immediately. To pause ONE team instead, use the Squad control on the Patrol page' }}">{{ 'RESUME PRIDE' if kill else 'STOP ALL' }}</button>
       </form>
     </div>
     {% if flash %}<div class="flash ok">{{ flash }}</div>{% endif %}

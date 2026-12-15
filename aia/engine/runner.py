@@ -71,7 +71,10 @@ def facts_for(agent, endpoint) -> dict:
             if a.get("ok"):
                 # v0.4.1: discourse_post_reply is a first-class publish —
                 # the "1 human action per day" guards must see it too.
-                if a["act"] in ("post", "discourse_post_reply"):
+                # v0.8.0: discourse_post_topic joins the same family (one
+                # publishing quota per agent per day, replies + topics).
+                if a["act"] in ("post", "discourse_post_reply",
+                                "discourse_post_topic"):
                     facts["posted_today"] = True
                 elif a["act"] == "comment":
                     facts["commented_today"] = True

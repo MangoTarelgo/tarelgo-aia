@@ -64,6 +64,20 @@ bot-spam farm.
     stores the exact draft, drops it into the HITL approval queue (the
     telegram transport announces it) and pauses the run; only an Approve
     re-runs the action and sends the SAVED draft to Discourse.
+
+v0.8.0: the forum swarm grows up — squads, conversation guard, hunters.
+  - Squads: agents carry a squad label; one AIA leads several teams (a
+    forum swarm, a hunter team) and a whole squad is paused/resumed
+    without touching the global kill switch.
+  - Conversation guard: discourse_post_reply reads the pub_dedup ledger
+    instance-wide — pride_cooldown_min backs ANY agent off a topic the
+    pride spoke in minutes ago (the AI-to-AI ping-pong dies), and
+    max_per_topic caps one agent in one topic per day.
+  - Conversation memory: discourse_read_topic last_posts=N returns a
+    "who said what" transcript of the thread instead of the OP excerpt.
+  - Hunters' landing: discourse_post_topic creates a NEW topic (title +
+    text + optional category) under the same ledger and guards — a squad
+    that researched outside drops its record into a given section.
 """
 import hashlib
 import ipaddress
@@ -111,8 +125,9 @@ REGISTRY = {
     "post": ("Publish text via POST to a whitelisted connect", False),
     "comment": ("Publish a comment via POST to a whitelisted connect", False),
     "like": ("Send a like via POST to a whitelisted connect", False),
-    "discourse_read_topic": ("Ecosystem Connector: read one Discourse topic via Gate AI, put the clean post text into {read_text} (respects 429 Retry-After)", False),
-    "discourse_post_reply": ("Ecosystem Connector: publish the LLM draft as a reply into a Discourse topic via Gate AI (headers + JSON body built automatically; idempotency + optional max_per_day + require_approval propose-mode)", False),
+    "discourse_read_topic": ("Ecosystem Connector: read one Discourse topic via Gate AI; first-post text or a last_posts=N conversation transcript into {read_text} (respects 429 Retry-After)", False),
+    "discourse_post_reply": ("Ecosystem Connector: publish the LLM draft as a reply into a Discourse topic via Gate AI (idempotency + max_per_day + max_per_topic + pride_cooldown_min conversation guard + require_approval propose-mode)", False),
+    "discourse_post_topic": ("Ecosystem Connector: create a NEW Discourse topic (title + text + optional category_id) via Gate AI — the hunters' landing action (same ledger and guards as the reply: idempotency, max_per_day, propose-mode)", False),
     "generate_text": ("Draft text through the LLM provider OR-chain", False),
     "store": ("Save a value (last response field or literal) into a named variable", False),
     "notify_admin": ("Drop a message into the admin event bell", False),
@@ -584,6 +599,47 @@ def _posted_today(agent_id) -> int:
     return row["c"] if row else 0
 
 
+def _pride_last_post_minutes(topic_id: int):
+    """v0.8.0 conversation guard: minutes since ANY agent of this instance
+    last posted into this topic (pub_dedup is instance-wide, so a fellow
+    AIKI's post counts). None = the pride never posted there. Computed in
+    UTC against the ledger's own datetime('now') stamps."""
+    row = db.one(
+        "SELECT CAST((julianday('now') - julianday(posted_at)) * 1440 AS INTEGER) m "
+        "FROM pub_dedup WHERE topic_id=? ORDER BY posted_at DESC LIMIT 1",
+        [topic_id],
+    )
+    if not row or row["m"] is None:
+        return None
+    return max(0, int(row["m"]))
+
+
+def _per_topic_today(agent_id, topic_id: int) -> int:
+    """v0.8.0: today's publishes of ONE agent into ONE topic — the counter
+    behind max_per_topic (same date rule as _posted_today)."""
+    row = db.one("SELECT COUNT(*) c FROM pub_dedup WHERE agent_id=? AND topic_id=? "
+                 "AND date(posted_at)=date('now','localtime')", [agent_id, topic_id])
+    return row["c"] if row else 0
+
+
+def _topic_transcript(posts: list, last_n: int) -> str:
+    """v0.8.0: 'who said what' over the last N posts of a topic — the
+    conversation memory a meaningful reply needs. Discourse returns posts
+    oldest-first and the transcript keeps that order (the reply continues
+    the thread). Each post is capped; the caller caps the whole read_text
+    again at 4000 chars."""
+    lines = []
+    for p in posts[-max(1, last_n):]:
+        if not isinstance(p, dict):
+            continue
+        who = str(p.get("username") or "user")
+        num = p.get("post_number")
+        body = _read_text(str(p.get("cooked") or ""))[:600]
+        head = f"{who}" + (f" (#{num})" if num else "")
+        lines.append(f"{head}: {body}")
+    return "\n\n".join(lines)
+
+
 def _retry_after_seconds(r, default: int = 30) -> int:
     """Parse the Retry-After header (delta-seconds or HTTP-date). Never
     negative; unparseable -> the polite 30s default."""
@@ -680,7 +736,13 @@ def act_discourse_read_topic(params: dict, ctx: dict):
     extract the clean text of the topic's first post. The full JSON stays in
     {response.*}; the stripped text lands in {read_text} — so the next
     generate_text can simply reference it (or rely on the automatic
-    \"Freshly read material\" attachment). v0.4.2: honors 429 Retry-After."""
+    \"Freshly read material\" attachment). v0.4.2: honors 429 Retry-After.
+    v0.8.0: last_posts=N — instead of the first-post excerpt, {read_text}
+    carries a TRANSCRIPT of the last N posts ("username (#post): text",
+    oldest first). This is the conversation memory of a forum swarm: the
+    reply continues the thread instead of answering the OP again. The
+    transcript is external-origin data like any read (the kernel marks it
+    untrusted before generate_text sees it)."""
     ep = _gate_ep(params, ctx)
     tid = str(params.get("topic_id") or "").strip()
     if not tid.isdigit():
@@ -699,13 +761,23 @@ def act_discourse_read_topic(params: dict, ctx: dict):
     data = (ctx.get("vars") or {}).get("response") or {}
     try:
         title = str(data.get("title") or "")
-        cooked = data["post_stream"]["posts"][0]["cooked"]
+        all_posts = data["post_stream"]["posts"]
+        cooked = all_posts[0]["cooked"]
     except (LookupError, TypeError, AttributeError):
         return False, ("Gate AI returned unexpected topic JSON "
                        "(expected post_stream.posts[0].cooked)")
-    text = _read_text(str(cooked))
+    try:
+        last_n = max(0, int(params.get("last_posts") or 0))
+    except (TypeError, ValueError):
+        last_n = 0
+    if last_n > 0 and isinstance(all_posts, list) and all_posts:
+        text = f"{title}\n\n{_topic_transcript(all_posts, last_n)}"
+        note = f" — transcript of the last {min(last_n, len(all_posts))} post(s)"
+    else:
+        text = _read_text(str(cooked))
+        note = ""
     ctx["read_text"] = text[:4000]
-    note = "" if key else _no_key_note()
+    note = note + ("" if key else _no_key_note())
     return True, f"read topic #{tid} '{title[:60]}' — {len(text)} chars{note}"
 
 
@@ -727,7 +799,17 @@ def act_discourse_post_reply(params: dict, ctx: dict):
         action fails loudly with an event-bell warning.
       Idempotency is unconditional: the same agent posting the same text
       into the same topic is skipped with ok=true, detail "Skipped
-      duplicate". Every real post lands in pub_dedup once."""
+      duplicate". Every real post lands in pub_dedup once.
+    v0.8.0 conversation guard:
+      max_per_topic: N — after N replies into THIS topic today the action
+        fails loudly (per-agent, per-topic; 0 = off, default from
+        AIA_PRIDE_MAX_PER_TOPIC).
+      pride_cooldown_min: N — if ANY agent of this instance posted into the
+        topic less than N minutes ago (pub_dedup is instance-wide, so a
+        fellow AIKI counts), the reply is SKIPPED with ok=true — no API
+        call, no quota burned, and no AI-to-AI ping-pong. Default from
+        AIA_PRIDE_COOLDOWN_MIN (45); 0 disables. A human Approve on the
+        propose-mode pass overrides the cooldown — the verdict wins."""
     ep = _gate_ep(params, ctx)
     tid_raw = str(params.get("topic_id") or "").strip()
     if not tid_raw.isdigit():
@@ -775,6 +857,40 @@ def act_discourse_post_reply(params: dict, ctx: dict):
                      f"— reply to topic #{tid} refused")
             return False, (f"rate limit: {n} replies already posted today "
                            f"(max_per_day={max_per_day})")
+    # --- conversation guard (v0.8.0): the pride must not out-talk the humans.
+    # max_per_topic caps ONE agent in ONE topic; the cooldown backs ANY agent
+    # off a topic the pride (possibly a fellow AIKI) spoke in minutes ago —
+    # the classic AI-to-AI ping-pong dies here. A human Approve (propose
+    # mode) overrides the cooldown: the verdict wins.
+    try:
+        max_per_topic = int(params.get("max_per_topic", config.PRIDE_MAX_PER_TOPIC))
+    except (TypeError, ValueError):
+        max_per_topic = config.PRIDE_MAX_PER_TOPIC
+    if max_per_topic > 0 and agent_id:
+        n = _per_topic_today(agent_id, tid)
+        if n >= max_per_topic:
+            db.event("warn", "publish",
+                     f"{ctx.get('agent_name', 'AIKI')} hit max_per_topic={max_per_topic} "
+                     f"in topic #{tid} — reply refused")
+            return False, (f"rate limit: {n} replies in topic #{tid} today "
+                           f"(max_per_topic={max_per_topic})")
+    if not approved:
+        try:
+            cooldown = int(params.get("pride_cooldown_min",
+                                      config.PRIDE_COOLDOWN_MIN))
+        except (TypeError, ValueError):
+            cooldown = config.PRIDE_COOLDOWN_MIN
+        if cooldown > 0 and agent_id:
+            mins = _pride_last_post_minutes(tid)
+            if mins is not None and mins < cooldown:
+                db.event("info", "publish",
+                         f"{ctx.get('agent_name', 'AIKI')} backed off topic #{tid}: "
+                         f"the pride spoke there {mins} min ago "
+                         f"(conversation guard, cooldown={cooldown} min)")
+                return True, (f"Skipped by the conversation guard: the pride "
+                              f"posted into topic #{tid} {mins} min ago "
+                              f"(pride_cooldown_min={cooldown}) — silence "
+                              f"keeps the thread human")
     if agent_id and _dedup_hit(agent_id, tid, text):
         return True, (f"{note}Skipped duplicate — the same text was already "
                       f"posted to topic #{tid} by this agent (idempotency guard)")
@@ -810,6 +926,123 @@ def act_discourse_post_reply(params: dict, ctx: dict):
         if pid is not None:
             detail = (f"{note}HTTP 200, posted reply #{pid} "
                       f"(post_number {pnum}) into topic #{tid}")
+    return ok, detail
+
+
+def act_discourse_post_topic(params: dict, ctx: dict):
+    """v0.8.0 — the hunters' landing action: create a NEW topic. POST
+    /discourse/posts through the Gate AI proxy with the Discourse
+    create-topic body {\"title\", \"raw\"[, \"category\"]} — no topic_id in
+    the body means a new topic, exactly like the native API. The hunters'
+    squad researches outside (visit_read / searxng_search / rss_reader /
+    page_watch), drafts with generate_text and drops the record here — into
+    a given category, under the agent's own forum identity
+    (X-Agent-Key / X-Agent-Username, no keys hardcoded in trees).
+
+    Same guards as the reply, one ledger (pub_dedup):
+      - idempotency: the hash covers title+text (topic_id=0 marks topics),
+        so the same agent dropping the SAME title+text twice is skipped
+        with ok=true — zero HTTP calls on the skip;
+      - max_per_day: shared with discourse_post_reply — one publishing
+        quota per agent per day (topics and replies count together);
+      - require_approval: propose-mode — the exact title+text pauses the
+        run in the HITL queue; only an Approve publishes the SAVED draft,
+        reject/expiry sends nothing.
+    Params: title (required — the topic title), text (default
+    {text}/{llm_output}), category_id (optional number), require_approval,
+    max_per_day."""
+    ep = _gate_ep(params, ctx)
+    title = str(params.get("title") or "").strip()
+    if not title:
+        raise ActionError("discourse_post_topic: 'title' is required "
+                          "(template-rendered, e.g. 'Research: {read_text}')")
+    title = title[:200]
+    approved = ctx.pop("_approved_proposal", None)   # one-shot interpreter flag
+
+    if approved:
+        # Second pass after a human Approve: take the SAVED draft.
+        try:
+            saved = json.loads((ctx.get("vars") or {}).get("_proposal_topic") or "{}")
+        except ValueError:
+            saved = {}
+        title = str(saved.get("title") or title).strip()[:200]
+        text = str(saved.get("text") or params.get("text")
+                   or ctx.get("llm_output") or "").strip()
+        cat_raw = str(saved.get("category_id") or params.get("category_id") or "").strip()
+        note = f"proposal #{approved.get('approval_id')} approved — "
+    else:
+        text = str(params.get("text") or ctx.get("llm_output") or "").strip()
+        cat_raw = str(params.get("category_id") or "").strip()
+        note = ""
+    if not text:
+        raise ActionError("discourse_post_topic: nothing to post — pass 'text' "
+                          "or run generate_text first")
+    category_id = 0
+    if cat_raw and not cat_raw.isdigit():
+        raise ActionError("discourse_post_topic: category_id must be a number")
+    if cat_raw:
+        category_id = int(cat_raw)
+    username, key = _agent_identity(params, ctx)
+    if not key:
+        raise ActionError("discourse_post_topic: no agent key — set 'Gate AI "
+                          "agent key' on the agent card in Registry or pass "
+                          "params.agent_key")
+    require_approval = str(params.get("require_approval", "")).strip().lower() \
+        in ("1", "true", "yes", "on")
+    try:
+        max_per_day = int(params.get("max_per_day") or 0)
+    except (TypeError, ValueError):
+        max_per_day = 0
+    agent_id = ctx.get("agent_id")
+
+    # --- safety gates (every pass, before any proposal or publish)
+    if max_per_day > 0 and agent_id:
+        n = _posted_today(agent_id)
+        if n >= max_per_day:
+            db.event("warn", "publish",
+                     f"{ctx.get('agent_name', 'AIKI')} hit max_per_day={max_per_day} "
+                     f"— new topic '{title[:60]}' refused")
+            return False, (f"rate limit: {n} publishes already today "
+                           f"(max_per_day={max_per_day})")
+    if agent_id and _dedup_hit(agent_id, 0, f"{title}\n{text}"):
+        return True, (f"{note}Skipped duplicate — the same topic (title+text) "
+                      f"was already created by this agent (idempotency guard)")
+
+    # --- HITL proposal pass: propose, don't publish
+    if require_approval and not approved:
+        ctx.setdefault("vars", {})["_proposal_topic"] = json.dumps(
+            {"title": title, "text": text, "category_id": category_id,
+             "connect": ep["label"], "username": username}, ensure_ascii=False)
+        cat_note = f"category #{category_id}" if category_id else "default category"
+        prompt = (f"PROPOSED new Discourse topic -> {cat_note} via '{ep['label']}'\n"
+                  f"Title: {title}\n{text[:2200]}")
+        raise ApprovalNeeded(_create_approval(ctx, prompt, via="telegram"),
+                             rerun=True)
+
+    # --- real publish
+    extra = {"Content-Type": "application/json",
+             "X-Agent-Username": username, "X-Agent-Key": key}
+    body_data = {"title": title, "raw": text}
+    if category_id:
+        body_data["category"] = category_id
+    body = json.dumps(body_data)
+    url = _resolve_url(ep, "/discourse/posts")
+    _allowed(ep, url)
+    url = _with_auth_query(ep, url)
+    r, ok, detail = _gate_request(ep, "POST", url, extra, body, ctx)
+    if ok:
+        if agent_id:
+            _dedup_record(agent_id, 0, f"{title}\n{text}", ep["label"])
+        (ctx.get("vars") or {}).pop("_proposal_topic", None)
+        db.event("info", "publish",
+                 f"{ctx.get('agent_name', 'AIKI')} created Discourse topic "
+                 f"'{title[:60]}' via '{ep['label']}'"
+                 + (f" (category #{category_id})" if category_id else ""))
+        data = (ctx.get("vars") or {}).get("response") or {}
+        new_tid = data.get("id") if isinstance(data, dict) else None
+        if new_tid is not None:
+            detail = (f"{note}HTTP 200, created topic #{new_tid} "
+                      f"'{title[:60]}'")
     return ok, detail
 
 
@@ -920,6 +1153,7 @@ DISPATCH = {
     "like": act_like,
     "discourse_read_topic": act_discourse_read_topic,
     "discourse_post_reply": act_discourse_post_reply,
+    "discourse_post_topic": act_discourse_post_topic,
     "generate_text": act_generate_text,
     "store": act_store,
     "notify_admin": act_notify_admin,

@@ -17,7 +17,7 @@ from .app import PANEL, audit, form_of, order_sql, render, sort_args
 router = APIRouter()
 
 AGENT_FIELDS = ["name", "breed", "status", "persona", "provider", "model",
-                "family", "category", "tags", "daily_limit", "notes"]
+                "family", "category", "tags", "daily_limit", "notes", "squad"]
 
 # sort-key -> SQL ORDER BY expression ('runs' is computed in Python below)
 _AGENT_SORT = {
@@ -39,6 +39,7 @@ def _search(q: str):
 def registry(request: Request):
     breed = request.query_params.get("breed", "")
     status = request.query_params.get("status", "")
+    squad_f = request.query_params.get("squad", "").strip()
     # v0.4.0: clickable column headers; the newest agents come first by
     # default (used to be name asc).
     sort, d = sort_args(request, set(_AGENT_SORT) | {"runs"}, "created")
@@ -51,6 +52,13 @@ def registry(request: Request):
     if status in config.AGENT_STATUSES:
         sql += " AND status=?"
         args.append(status)
+    # v0.8.0: squad filter chips (the forum swarm vs the hunter team...)
+    if squad_f:
+        sql += " AND squad=? COLLATE NOCASE"
+        args.append(squad_f)
+    squads = [r["squad"] for r in
+              db.q("SELECT DISTINCT squad FROM agents WHERE squad<>'' ORDER BY squad COLLATE NOCASE")]
+    paused_squads = [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()]
     if q:
         cond, cond_args = _search(q)
         sql += cond
@@ -72,6 +80,7 @@ def registry(request: Request):
     return render(request, "registry.html", {
         "rows": rows, "stats": stats, "breed": breed, "status_f": status,
         "sort": sort, "dir": d, "q": q,
+        "squads": squads, "squad_f": squad_f, "paused_squads": paused_squads,
         "role_tips": config.BREED_ROLES,   # v0.4.2: hover hints on role badges
     })
 
@@ -112,6 +121,9 @@ async def agent_save(request: Request):
         "tags": ",".join(t.strip() for t in (form.get("tags", "") or "").split(",") if t.strip()),
         "daily_limit": max(1, int(form.get("daily_limit", "1") or 1)),
         "notes": form.get("notes", ""),
+        # v0.8.0: squad label — one AIA leads several teams; a squad is
+        # paused/resumed as a whole (Watch page, /squad from chat).
+        "squad": " ".join((form.get("squad") or "").split())[:40],
     }
     # v0.4.1: per-agent Gate AI key (Discourse identity) for the
     # discourse_read_topic / discourse_post_reply actions. Stored
@@ -185,7 +197,7 @@ async def agent_clone(request: Request, agent_id: int):
     form = await form_of(request)
     new_name = (form.get("name") or "").strip() or f"{a['name']} (clone)"
     cols = ["name", "breed", "status", "persona", "provider", "model", "family",
-            "category", "tags", "daily_limit", "notes"]
+            "category", "tags", "daily_limit", "notes", "squad"]
     values = [new_name] + [a[c] for c in cols[1:]]
     new_id = db.ex(
         f"INSERT INTO agents({','.join(cols)}) VALUES({','.join('?' for _ in cols)})", values)
@@ -264,7 +276,7 @@ def agent_export(request: Request, agent_id: int):
     doc = {
         "agent": {k: a[k] for k in
                   ["name", "breed", "status", "persona", "provider", "model", "family",
-                   "category", "tags", "daily_limit", "notes"]},
+                   "category", "tags", "daily_limit", "notes", "squad"]},
         "bindings": [
             {k: b[k] for k in ["endpoint_id", "rights", "window_start", "window_end",
                                "jitter_min", "runs_per_day", "days", "monitor_first"]}
@@ -296,10 +308,11 @@ async def agent_import(request: Request):
     if breed not in config.BREEDS:
         return RedirectResponse(PANEL + "/registry?err=Unknown+breed+in+YAML", status_code=302)
     cols = ["name", "breed", "status", "persona", "provider", "model", "family",
-            "category", "tags", "daily_limit", "notes"]
+            "category", "tags", "daily_limit", "notes", "squad"]
     vals = [ag.get(c) or "" for c in cols]
     vals[0] = vals[0] or "Imported agent"
     vals[9] = max(1, int(vals[9] or 1))
+    vals[11] = " ".join(str(vals[11] or "").split())[:40]
     new_id = db.ex(f"INSERT INTO agents({','.join(cols)}) VALUES({','.join('?' for _ in cols)})", vals)
     for b in doc.get("bindings", []) or []:
         db.ex("INSERT INTO bindings(agent_id,endpoint_id,rights,window_start,window_end,"

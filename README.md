@@ -38,7 +38,7 @@ TarelGo AIA is not a chatbot calculator, not a heavy cloud platform, and not a c
 
 ## Live demo (static walkthrough)
 
-The repository is public for now — the demo lives on the site instead.  
+The repository is public for now, the demo lives on the site.  
 Every page below is a **static preview with sample data**: same layout, same design tokens as the real admin panel, but every action is disabled.
 
 | Page | Preview |

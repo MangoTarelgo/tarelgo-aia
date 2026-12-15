@@ -1,128 +1,81 @@
-# Contributor Covenant Code of Conduct
+# Code of Conduct
 
-## Our Pledge
+**AIA thinks. NEURO reasons. AIKI acts. You decide.**
 
-We as members, contributors, and leaders pledge to make participation in our
-community a harassment-free experience for everyone, regardless of age, body
-size, visible or invisible disability, ethnicity, sex characteristics, gender
-identity and expression, level of experience, education, socio-economic status,
-nationality, personal appearance, race, religion, or sexual identity
-and orientation.
+TarelGo AIA is an open-source, self-hosted orchestrator for autonomous agents with human-in-the-loop control. We want the project to stay direct, technical, safe, and useful for people who build real automations on their own servers.
 
-We pledge to act and interact in ways that contribute to an open, welcoming,
-diverse, inclusive, and healthy community.
+Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)  
+*(neighbors: Gate, Gate AI, Captcha AI, Pay)*
 
-## Our Standards
-
-Examples of behavior that contributes to a positive environment for our
-community include:
-
-* Demonstrating empathy and kindness toward other people
-* Being respectful of differing opinions, viewpoints, and experiences
-* Giving and gracefully accepting constructive feedback
-* Accepting responsibility and apologizing to those affected by our mistakes,
-  and learning from the experience
-* Focusing on what is best not just for us as individuals, but for the
-  overall community
-
-Examples of unacceptable behavior include:
-
-* The use of sexualized language or imagery, and sexual attention or
-  advances of any kind
-* Trolling, insulting or derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or email
-  address, without their explicit permission
-* Other conduct which could reasonably be considered inappropriate in a
-  professional setting
-
-## Enforcement Responsibilities
-
-Community leaders are responsible for clarifying and enforcing our standards of
-acceptable behavior and will take appropriate and fair corrective action in
-response to any behavior that they deem inappropriate, threatening, offensive,
-or harmful.
-
-Community leaders have the right and responsibility to remove, edit, or reject
-comments, commits, code, wiki edits, issues, and other contributions that are
-not aligned to this Code of Conduct, and will communicate reasons for moderation
-decisions when appropriate.
+---
 
 ## Scope
 
-This Code of Conduct applies within all community spaces, and also applies when
-an individual is officially representing the community in public spaces.
-Examples of representing our community include using an official e-mail address,
-posting via an official social media account, or acting as an appointed
-representative at an online or offline event.
+This Code applies to all project spaces:
 
-## Enforcement
+- GitHub repository (issues, pull requests, discussions, reviews, commit messages)
+- Community chats and channels linked from the project
+- Official docs, playbooks, recipes and plugin listings
+- Any space where you represent TarelGo AIA or the TarelGo ecosystem
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be
-reported to the community leaders responsible for enforcement at
-https://github.com/TarelGo/tarelgo-aia/blob/main/SECURITY.md.
-All complaints will be reviewed and investigated promptly and fairly.
+It also applies when AIA agents act on your behalf in external systems: you are responsible for respecting the target service's terms, robots.txt, rate limits, and local laws.
 
-All community leaders are obligated to respect the privacy and security of the
-reporter of any incident.
+---
 
-## Enforcement Guidelines
+## Expected behavior
 
-Community leaders will follow these Community Impact Guidelines in determining
-the consequences for any action they deem in violation of this Code of Conduct:
+1. **Critique code, not people.**  
+   Be direct and technical. Disagree with the design, not the person.
 
-### 1. Correction
+2. **Respect the human in the loop.**  
+   No social engineering, manipulation, or pressure to bypass `wait_approval`, quotas, audit, or safety guards.
 
-**Community Impact**: Use of inappropriate language or other behavior deemed
-unprofessional or unwelcome in the community.
+3. **Keep secrets secret.**  
+   Never post real tokens, API keys, `.env` contents, private logs, or user data in issues, PRs, chats or screenshots. Scrub before pasting.
 
-**Consequence**: A private, written warning from community leaders, providing
-clarity around the nature of the violation and an explanation of why the
-behavior was inappropriate. A public apology may be requested.
+4. **Fail-closed on abuse.**  
+   No spam, flooding, bot raiding, or using project infrastructure to attack or overload third-party services.
 
-### 2. Warning
+5. **Honest security research.**  
+   Do not test vulnerabilities against other people's instances. Report privately via [SECURITY.md](SECURITY.md).
 
-**Community Impact**: A violation through a single incident or series
-of actions.
+6. **Respect external platforms.**  
+   Publishers, commenters and listeners must follow target platform rules (rate limits, ToS, anti-spam policies). "The agent did it" is not an excuse.
 
-**Consequence**: A warning with consequences for continued behavior. No
-interaction with the people involved, including unsolicited interaction with
-those enforcing the Code of Conduct, for a specified period of time. This
-includes avoiding interactions in community spaces as well as external channels
-like social media. Violating these terms may lead to a temporary or
-permanent ban.
+---
 
-### 3. Temporary Ban
+## Unacceptable behavior
 
-**Community Impact**: A serious violation of community standards, including
-sustained inappropriate behavior.
+- Harassment, hate speech, threats, personal attacks, doxxing.
+- Discriminatory or sexualized language or imagery in project spaces.
+- Publishing private data, credentials, tokens, or security details publicly.
+- Deliberately breaking CI, releases, installer scripts, or community infrastructure.
+- Encouraging or demonstrating bypass of security guards, HITL gates, audit or quotas.
+- Using the project name or ecosystem to impersonate maintainers or mislead users.
+- Any conduct that would reasonably be considered inappropriate in a professional technical community.
 
-**Consequence**: A temporary ban from any sort of interaction or public
-communication with the community for a specified period of time. No public or
-private interaction with the people involved, including unsolicited interaction
-with those enforcing the Code of Conduct, is allowed during this period.
-Violating these terms may lead to a permanent ban.
+---
 
-### 4. Permanent Ban
+## Reporting & enforcement
 
-**Community Impact**: Demonstrating a pattern of violation of community
-standards, including sustained inappropriate behavior,  harassment of an
-individual, or aggression toward or disparagement of classes of individuals.
+- **Security vulnerabilities or leaked secrets:** do **not** open a public issue. Follow [SECURITY.md](SECURITY.md).
+- **Other Code of Conduct issues:** contact the maintainers privately via the contacts listed at [tarelgo.com](https://tarelgo.com) or through GitHub maintainers' private contact.
 
-**Consequence**: A permanent ban from any sort of public interaction within
-the community.
+Enforcement is pragmatic and proportional:
+
+1. Clarification or private warning.
+2. Edit/removal of offending content.
+3. Temporary restriction from project spaces.
+4. Permanent ban for severe or repeated violations.
+
+Maintainers will handle reports confidentially and in good faith. Retaliation against reporters is itself a violation.
+
+---
 
 ## Attribution
 
-This Code of Conduct is adapted from the [Contributor Covenant][homepage],
-version 2.0, available at
-https://www.contributor-covenant.org/version/2/0/code_of_conduct.html.
+Inspired by the spirit of the Contributor Covenant v2.1, adapted for the TarelGo AIA engineering culture: thin kernel, thick plugins, fail-closed security, human-controlled irreversible actions.
 
-Community Impact Guidelines were inspired by [Mozilla's code of conduct
-enforcement ladder](https://github.com/mozilla/diversity).
+License: MIT — see [LICENSE](LICENSE).
 
-[homepage]: https://www.contributor-covenant.org
-
-For answers to common questions about this code of conduct, see the FAQ at
-https://www.contributor-covenant.org/faq. Translations are available at
-https://www.contributor-covenant.org/translations.
+**Powered by TarelGo** — [tarelgo.com](https://tarelgo.com)

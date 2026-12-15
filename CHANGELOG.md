@@ -4,6 +4,180 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.2] — 2026-12-15
+
+### Added — Wave T: the flight recorder (tarelgo-logs v1.2)
+
+The wave that makes the whole pack TESTABLE. The pride finally logs
+EVERYTHING in one greppable JSONL stream — and reads it back from
+trees. 49 bundled plugins (unchanged count). Plugin API stays 2.2: the
+recorder is a PURE plugin, it uses the API 2.0 event-bus subscription
+that already exists. The only kernel change is the VERSION string.
+
+- **Bus capture (the recorder subscribes to the kernel event bus)** —
+  every LLM call (provider, tokens, duration, failures, blocks with the
+  blocker's name), every tool/action call (started / finished with the
+  result detail / FAILED / blocked), every HITL approval (requested /
+  granted / denied), NEURO chat messages, and the plugin lifecycle
+  (loaded / unloaded / FAILED) lands in the same `events.jsonl` as a
+  regular record: tag `bus`, event name in `ev`, capped payload in
+  `data`. Known events render as short human sentences; unknown or
+  future kernel events fall back to a `k=v` rendering so a kernel
+  update can never produce unreadable log lines. The manifest declares
+  the full kernel catalogue (20 names, including the reserved
+  `memory.*` / `rag.*` with no emitters yet — when a future kernel
+  starts emitting them, this recorder already listens). `default_on`.
+- **Capture modes** — `capture` config: `all` (default; recommended
+  while testing), `errors` (only failed/blocked calls and plugin
+  failures — quiet production), `off` (only what trees write
+  explicitly, the v1.1 behaviour). The `level` config filters WRITING
+  for explicit and captured records alike. Every captured field is
+  truncated to `capture_max_chars` (default 400) — a 3 000-char prompt
+  lands as a stub, the file stays greppable. Bus records never ring
+  the dashboard event bell; `echo_bell` stays explicit-only.
+- **`log_search`** — substring search (over msg/tag/agent/event) with
+  `hours` / `min_level` / `tag` / `agent` / `run_id` filters, up to 200
+  hits and up to 5 NEIGHBOURING records per hit for context: "the whole
+  story of run 42" is one action. Filtered matches are also returned as
+  structured records (`{logs.hits.matches}`) for trees that reason over
+  them.
+- **`log_export`** — copy the selected records into
+  `export-<name>.jsonl` OUTSIDE the rotation (regex-checked name, the
+  tree can never name an arbitrary file) — a snapshot to download over
+  SSH before a wipe. `{logs.export}` = `{file, count, bytes}`.
+- **`log_health`** — the one-glance self-check: files and sizes, events
+  seen, errors/warns in the last 24h, the LAST ERROR record, bus
+  counters, capture/level settings, `healthy` flag -> `{logs.health}`.
+  The first thing to run after a suspicious silence.
+- **`log_wipe`** — archives the whole stream (active + rotations,
+  oldest first) into one chronological `archive-<ts>.jsonl`, then
+  clears it and keeps accepting new records. Refuses loudly without
+  `confirm='yes'`.
+- **v1.1 surface intact** — `log_event` / `log_mark` / `log_tail` /
+  `log_stats` / `log_digest` keep their exact behaviour; `log_tail`
+  now returns the MIXED stream (explicit + captured), so the daily
+  digest patrol tree reports provider failures and guard blocks too.
+- Tests: `tests/test_local_v092.py` — 66 checks ALL GREEN (manifest,
+  capture modes, renderers, caps, level filter, search/export/health/
+  wipe, mixed tail/digest, garbage-payload safety, real-bus
+  integration through the plugin manager, v091 regression era-pin).
+
+## [0.9.3] — 2026-12-15
+
+### Added — Wave P: the onboarding pair (service-onboarder + task-composer)
+
+The wave that answers "plugins or prompts?" with the honest answer:
+**both, each for its half of the job.** Registration on GitHub,
+Telegram, Notion and friends is HUMAN work (captcha, 2FA, terms of
+service — no provider offers a "create account" API, and this pack
+ships nothing without one); what a tree can do is guide the human
+precisely and verify the result before any publisher trusts it. And a
+*complex* task is not one action but a PLAN over many — a plan needs a
+thinker (the LLM) and a verifier (code). 51 bundled plugins. Plugin
+API stays 2.2: both waves are pure plugins; the only kernel change is
+the VERSION string.
+
+- **`service-onboarder` (v1.0.0, free, ships disabled)** — the
+  onboarding desk: `onboard_checklist` renders a service's
+  registration checklist (OFFICIAL signup URLs, exact steps, the
+  credential shape, where it is pasted in AIA, how it is checked) for
+  GitHub (+ fine-grained PAT), Telegram bots, Discord bots, Notion,
+  Google Cloud service accounts, SMTP app passwords, Mastodon,
+  Bluesky, OpenAI, Anthropic and Discourse — and `onboard_verify`
+  checks a freshly pasted credential against the service's official
+  whoami endpoint (`api.github.com /user`, `/bot<token>/getMe`,
+  `/api/v10/users/@me`, Notion `/v1/users`, OpenAI/Anthropic
+  `/v1/models`, any admin-allowlisted Mastodon instance). The token
+  lives in the declared secrets, is scrubbed from every error and
+  never lands in facts or the bell — the result names the ACCOUNT.
+  Loopback `api_overrides` for tests/GHES; plain http refused
+  everywhere else; direct httpx with in-code host guards (the
+  mastodon-publisher posture), zero new dependencies.
+- **`task-composer` (v1.0.0, free, ships disabled)** — the
+  prompt-plugin for creating complex tasks. `compose_guide` emits the
+  versioned composer prompt (the house contract for drafting plans as
+  ONE JSON action tree — ops semantics, HITL-before-side-effects,
+  draft-first, no inline secrets); the LLM drafts; `compose_validate`
+  parses the draft (fences and prose tolerated) and checks it against
+  the frozen kernel tree contract (executor/guard ops, the eight
+  conditions, depth cap, step cap, `wait_approval` REQUIRED before any
+  side-effect action — refuse by default, warn optional); 
+  `compose_submit` resolves the target agent from the pride roster
+  (params.agent > default_agent config > first active aia-breed) and
+  submits through `ctx.tasks_submit` — a REAL kernel task, every
+  kernel guard in force (full validator, daily caps, kill switch). The
+  plan journal (`plans.jsonl`, fs jail) records who composed what and
+  how many steps — never the parameters. The intended chat loop
+  (`compose_guide -> generate_text -> compose_validate ->
+  wait_approval -> compose_submit`) is a ready run template.
+- Tests: `tests/test_local_v093.py` — both manifests against the real
+  spec parser, checklist rendering and honesty (unknown service
+  refused), LIVE token verification over loopback HTTP servers
+  (GitHub/Telegram/Discord/Notion shapes + 401 refusals + the
+  token-scrub guarantee), composer guide/validate/submit against a
+  stub context (fences, broken JSON, guard-with-executor, step cap,
+  HITL refusal and warn mode, agent resolution, kernel-validator
+  agreement on a kernel-action plan, journal line), v092 regression
+  era-pin.
+
+## [0.9.1] — 2026-12-14
+
+### Added — Wave O2: the conversation pack (ten comment/listen/lead adapters)
+
+The outreach pack let the Pride publish; this wave lets it **show up** —
+replies on foreign platforms, keyword ears on the open web, and the
+forum swarm's participants recorded as contract-shaped leads. 49 bundled
+plugins. `docs/SKILL_CONTRACTS.md` realizes the `social.comment`,
+`mention.listen` and `lead.capture` rows.
+
+- **Commenters** — `x-commenter` (`x_comment`: X API v2
+  `reply.in_reply_to_tweet_id`, OAuth 2.0 user context), `reddit-commenter`
+  (`reddit_comment`: `/api/comment` with `thing_id` targeting, script-app
+  OAuth), `telegram-comments` (`tg_comment`: replies in a channel's
+  linked discussion group; deleted targets fail loudly — no
+  `allow_sending_without_reply`), `discord-comments` (`discord_comment`:
+  bot-token replies with `message_reference`, an identity instead of an
+  anonymous webhook).
+- **Publishers of the same wave** — `x-publisher` (`x_post`: `POST
+  /2/tweets` with in-memory token refresh; the ROTATING refresh token is
+  kept in the fs jail so scheduled trees survive restarts; 403/429 tier
+  refusals are loud and never retried), `reddit-publisher` (`reddit_post`:
+  password-grant script app, `self`/`link` kinds, fixed hosts),
+  `linkedin-publisher` (`linkedin_post`: the versioned `POST /rest/posts`
+  with a pinned `LinkedIn-Version` header, MAIN_FEED payload,
+  `x-restli-id` → feed-update URL).
+- **Listeners (read-only by design)** — `brand-mention-listener`
+  (`mentions_check`: keyword matching over admin-configured feeds,
+  news-search RSS included, seen-store dedupe, JSONL journal),
+  `hashtag-tracker` (`hashtag_check`: Mastodon public hashtag timelines +
+  Bluesky's documented public `searchPosts` — official APIs, no tokens).
+- **Leads** — `discourse-lead-tracker` (`discourse_leads`: topic authors
+  counted through the loopback Discourse JSON API, NEW participants
+  journaled in the `lead.capture` shape `{source, contact, intent,
+  payload}`; `leads_tail` replays the ledger; `min_posts` filters
+  drive-bys and only recorded authors are marked seen).
+- **Fixed** — `resolve_var` now tries the LITERAL dotted key first: the
+  v0.9.0 promise "capture the publisher's URL with `{utm.link}`" was
+  broken (plugins store dotted names, the resolver only walked nested
+  roots). Nested dicts still walk; the kernel `store` action still
+  refuses dotted names.
+- **Security posture, uniform** — fixed hosts hard-coded (api.x.com,
+  oauth.reddit.com, www.reddit.com token door, discord.com,
+  api.telegram.org, api.linkedin.com, public.api.bsky.app);
+  admin-configured targets (feed hosts, Mastodon instances, a remote
+  Discourse) are doubly guarded — https-only outside loopback AND
+  `allowed_hosts`. Listeners never post. Credentials are
+  Fernet-encrypted and scrubbed from every error; every config key
+  carries a `tip:` hover tooltip (API 1.2).
+- **Docs** — README chapter "The conversation pack"; per-plugin READMEs
+  with permissions tables, credential walkthroughs (PKCE for X, script
+  apps for Reddit, read-only keys for Discourse) and tips.
+
+### Removed
+
+Nothing. No plugin was retired; the kernel surface grew by one lookup
+line, nothing else.
+
 ## [0.9.0] — 2026-12-14
 
 ### Added — Wave O: the outreach pack (11 free publish adapters, zero kernel changes)

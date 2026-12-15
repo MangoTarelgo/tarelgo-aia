@@ -169,11 +169,15 @@ def _walk(value, parts: list[str]):
 
 def resolve_var(path: str, ctx: dict):
     """Resolve a dotted path like response.agent.id against the run context.
-    Lookup order: stored vars (store action; 'response'/'status_code' land
-    here after every HTTP action) -> builtins -> facts. _MISSING if unknown."""
+    Lookup order: the literal key in stored vars (v0.9.1: plugins may store
+    dotted names like 'utm.link' in one piece), then the root-walk (nested
+    dicts like {'utm': {'link': ...}}), then builtins, then facts.
+    _MISSING if unknown."""
+    vars_ = ctx.get("vars") or {}
+    if path in vars_:
+        return vars_[path]
     parts = path.split(".")
     root = parts[0]
-    vars_ = ctx.get("vars") or {}
     if root in vars_:
         return _walk(vars_[root], parts[1:])
     builtins = {

@@ -196,7 +196,7 @@ compare is case-insensitive.
   gemini or anthropic) for a single kernel call, with fallbacks and the
   built-in OR-chain as the last resort — this is what the Pro plugin
   TarelGo Ways rides to give every agent its own neural network.
-  Twenty-eight bundled plugins ship in `plugins/`:
+  Fifty-one bundled plugins ship in `plugins/`:
   - **`prompt-injection-guard` (v0.6.0, default ON, free)** — the agent's
     immune system against indirect prompt injection (OWASP LLM01/02/07):
     spotlighting envelopes around every untrusted chunk, pattern
@@ -289,20 +289,40 @@ compare is case-insensitive.
     LLM API liveness (a keyless 401 still proves the link); one
     `net_report` action is a whole patrol task. Pair `net_report` with
     `notify_send` and the patrol reports straight into your chat.
-  - `tarelgo-logs` (v1.1) — TarelGo Logs: structured JSONL event log in
-    the kernel-jailed data dir (levels, tags, agent, run), rotated;
-    trees write milestones with `log_event` / `log_mark` and read them
-    back with `log_tail` / `log_stats` — greppable on the VPS with jq.
-    v1.1 adds `log_digest`: a compact human-readable digest of the last
-    N hours (counts by level, top tags, the latest warn/error lines) —
-    pair it with `discourse_post_reply` in a scheduled patrol tree and
-    the pride posts its own daily report to Discourse.
+  - `tarelgo-logs` (v1.2) — TarelGo Logs, the pride's flight recorder:
+    ONE rotated JSONL stream that holds explicit tree events AND the
+    automatic kernel event bus capture (every LLM call with provider,
+    tokens and duration, every tool/action call, failures and blocks,
+    every HITL approval, NEURO chat messages, the plugin lifecycle).
+    Trees write milestones with `log_event` / `log_mark` and read the
+    MIXED stream back with `log_tail` / `log_search` (substring +
+    filters + context — "the whole story of run 42") / `log_stats` /
+    `log_digest` (the daily self-report) / `log_export` (a snapshot
+    file outside the rotation) / `log_health` (one-glance self-check)
+    / `log_wipe` (archive, then clean). Greppable on the VPS with jq.
   - `mcp-bridge` (v1.1, **MCP native**) — connect any Model Context
     Protocol server over Streamable HTTP (url entries) or spawn a LOCAL
     MCP server over stdio (command entries — argv, no shell, minimal env);
     its tools become tree actions (`mcp_ping` / `mcp_tools` /
     `mcp_call`), results land in run variables; a crashed stdio process
     respawns on the next call.
+  - `service-onboarder` (v1.0, v0.9.3) — the onboarding desk: honest
+    registration checklists for GitHub, Telegram bots, Discord bots,
+    Notion, Google Cloud, SMTP, Mastodon, Bluesky, OpenAI, Anthropic
+    and Discourse (official URLs and steps only — no plugin ever fills
+    signup forms; captcha, 2FA and the ToS of every provider forbid
+    it), plus `onboard_verify`: the freshly pasted token is checked
+    against the service's OFFICIAL whoami endpoint before any
+    publisher trusts it. The token is scrubbed from every error and
+    never lands in facts or the bell — the result names the ACCOUNT.
+  - `task-composer` (v1.0, v0.9.3) — the prompt-plugin for creating
+    complex tasks: `compose_guide` emits the versioned composer prompt
+    (the house contract for drafting plans as ONE JSON action tree),
+    the LLM drafts, `compose_validate` checks the draft against the
+    frozen kernel tree contract (ops, guards, conditions, depth/step
+    caps, `wait_approval` REQUIRED before side effects) and
+    `compose_submit` turns the approved plan into a REAL kernel task
+    for the agent you name. The LLM proposes; the plugin disposes.
   - `text-guard` (v0.4.3) — the pride's immune system: a local, zero-network
     filter (banned words/domains/regexes, links, CAPS, length) before any
     publish; `mode: block` fails loudly, `mode: flag` pairs with
@@ -695,6 +715,177 @@ works on every other platform — that is the contract promise.
 > human publish is ALWAYS safer than an auto-publishing one; the
 > `wait_approval` node gives you the same lever on platforms without
 > drafts (Telegram, Discord, VK, Mastodon, Bluesky).
+
+## The conversation pack (v0.9.1)
+
+The outreach pack let the Pride PUBLISH; the conversation pack lets it
+**show up** — replies on X, Reddit, Telegram and Discord, keyword ears
+on the open web, and your own forum's participants recorded as leads.
+Ten more free adapters, same five skill contracts, the same rule as
+always: one small folder per platform, the kernel unchanged (one honest
+exception below).
+
+| Plugin | Contract action | What it does |
+|---|---|---|
+| `x-publisher` | `x_post` | tweets via X API v2, OAuth 2.0 user context, in-memory refresh, rotating refresh token in the fs jail, loud 403/429 tier refusals |
+| `x-commenter` | `x_comment` | replies with `reply.in_reply_to_tweet_id` — same token pair as the publisher |
+| `reddit-publisher` | `reddit_post` | script-app OAuth (password grant), `self`/`link` submissions on the fixed `oauth.reddit.com`, permalink returned |
+| `reddit-commenter` | `reddit_comment` | `/api/comment` with `thing_id` (`t3_` post / `t1_` comment) targeting |
+| `telegram-comments` | `tg_comment` | replies in a channel's **linked discussion group** (`reply_to_message_id`); a deleted target fails loudly — no fake top-level posts |
+| `discord-comments` | `discord_comment` | bot-token replies with `message_reference` — an identity, not an anonymous webhook |
+| `linkedin-publisher` | `linkedin_post` | the versioned Posts API (`POST /rest/posts`, pinned `LinkedIn-Version`, MAIN_FEED payload), `x-restli-id` → feed URL |
+| `brand-mention-listener` | `mentions_check` | keyword ears over configured feeds (news-search RSS counts — Google News search is a feed); seen-store dedupe, JSONL journal, digest into `{mentions.text}` |
+| `hashtag-tracker` | `hashtag_check` | Mastodon hashtag timelines + Bluesky's public `searchPosts` — official, free, no tokens; digest into `{tags.text}` |
+| `discourse-lead-tracker` | `discourse_leads` | your forum swarm's harvest: topic authors counted, NEW participants journaled as lead rows `{source, contact, intent, payload}`; `leads_tail` replays the ledger |
+
+The security posture is the pack's own: fixed hosts everywhere
+(api.x.com, oauth.reddit.com, discord.com, api.telegram.org,
+api.linkedin.com, public.api.bsky.app), admin-configured targets
+(Mastodon instances, feed hosts, a remote Discourse) doubly guarded by
+`allowed_hosts` + https-only outside loopback, every credential
+Fernet-encrypted and scrubbed from every error, every config key
+carrying a hover tooltip. Listeners READ — they never post; a tracker
+with a post button is a self-replying swarm waiting to happen.
+
+The little kernel fix this wave: plugins had started storing dotted
+variable names (`utm.link`), but `resolve_var` only walked nested roots —
+so `{utm.link}` never resolved in real trees. Now the literal dotted key
+is tried first (nested dicts still walk; the kernel `store` action still
+refuses dotted names). The v0.9.0 contract promise — capture the
+publisher's URL with `{utm.link}` — actually holds now.
+
+A conversation tree in one breath (watch, listen, answer, remember):
+
+```json
+[
+ {"act": "mentions_check", "params": {}},
+ {"act": "notify_send", "params": {"channel": "telegram",
+         "title": "Brand radar", "text": "{mentions.text}"}},
+ {"act": "wait_approval", "params": {"prompt": "Reply on X?", "via": "telegram"}},
+ {"act": "x_comment", "params": {"target_id": "{tweet_id}", "text": "{text}"}},
+ {"act": "discourse_leads", "params": {"topic_id": 42, "min_posts": 2}}
+]
+```
+
+> **Tip:** comment etiquette is swarm discipline wearing a different
+> hat: one reply per thread per day, a `wait_approval` node until the
+> drafts earn trust, and `min_posts: 2` on the lead tracker so drive-bys
+> don't pollute the funnel. The conversation guard (v0.8.0) protects
+> your Discourse; on foreign platforms YOU are the guard.
+
+## The onboarding pair (v0.9.3)
+
+Two waves in one question — *how does a newcomer (or a buyer) get onto
+GitHub / Telegram / Notion, and how does anyone turn a vague goal into
+a real task?* The honest answer: plugins and prompts, one plugin each.
+
+**`service-onboarder` — registration is human, verification is code.**
+No plugin fills signup forms: captcha, 2FA and every provider's terms
+forbid it, and none of them offers a "create account" API (this pack
+ships nothing without one). The desk does what a tree CAN do:
+
+- `onboard_checklist service="telegram-bot"` renders the official
+  walkthrough — start URL, exact steps, the credential shape, where it
+  is pasted in AIA, how it is checked. Mail it, chat it, print it.
+- `onboard_verify service="github"` checks the pasted credential
+  against the service's official whoami endpoint BEFORE the first
+  publish: `api.github.com /user`, `/bot<token>/getMe`,
+  `/api/v10/users/@me`, Notion `/v1/users`, OpenAI / Anthropic
+  `/v1/models`, any allowlisted Mastodon instance. The token is
+  scrubbed from every error and never lands in facts — the result
+  names the ACCOUNT (`credential OK — @octocat`).
+
+Eleven guides, seven of them with live verification; the four without
+say the honest reason right in the checklist (a service-account JSON
+is a per-request JWT; an SMTP app password is tested by a real
+letter).
+
+**`task-composer` — the prompt-plugin for complex tasks.** A plugin
+does one deterministic thing; a complex task is a PLAN. The composer
+ships the plan-making as a versioned prompt (`compose_guide` — the
+house contract: tree schema, operator semantics, HITL before side
+effects, draft first, no inline secrets) and enforces it in code:
+
+- `compose_validate` reads the draft from `{llm_output}` (markdown
+  fences and prose tolerated) and checks it against the FROZEN kernel
+  tree contract — hallucinated action names, guards with executors
+  inside, unknown conditions, depth/step overflow: all die here.
+- The house rule in code: a plan with side-effect actions (`_post`,
+  `_send`, `_grant`, ...) and NO `wait_approval` node is REFUSED
+  (`require_hitl=warn` to downgrade). Silence never approves — and
+  neither does an unprompted plan.
+- `compose_submit` names the agent (params > config > first active
+  aia-breed) and calls `ctx.tasks_submit`: a REAL kernel task with
+  every kernel guard (full validator, daily caps, kill switch). The
+  plan journal keeps who composed what — never the parameters.
+
+The chat loop is a one-template habit:
+
+```json
+{"op": "THEN", "items": [
+  {"act": "compose_guide", "params": {}},
+  {"act": "generate_text", "params": {"prompt": "{composer_prompt}\n\nGOAL: {{text}}"}},
+  {"act": "compose_validate", "params": {}},
+  {"act": "wait_approval", "params": {"prompt": "Submit?\n{composer_tree_json}", "via": "telegram"}},
+  {"act": "compose_submit", "params": {"name": "composed from chat"}}
+]}
+```
+
+## The flight recorder (v0.9.2)
+
+Testing a swarm means answering one question over and over: **what
+actually happened?** Until v0.9.2 the answer lived in three places (the
+event bell, the runs page, and whatever trees chose to write into
+`tarelgo-logs`). Now it lives in ONE greppable JSONL stream: the
+recorder (`tarelgo-logs` v1.2, free, default-on) subscribes to the
+kernel event bus and captures EVERY kernel event — same file, same
+rotation, same format as the explicit records:
+
+| Captured | What the record shows |
+|---|---|
+| LLM calls | provider, tokens, duration; failures with the reason; blocks with the blocker's name |
+| Tool/action calls | started / finished (with the result detail) / FAILED / blocked by a guard |
+| HITL approvals | requested (via, prompt), granted, denied |
+| NEURO chat | messages received/sent per agent |
+| Plugin lifecycle | loaded, unloaded, FAILED with the reason |
+
+Captured records are tagged `bus`, carry the event name in `ev` and a
+capped payload in `data` (every field truncated to
+`capture_max_chars`, default 400 — big prompts become stubs). The
+`capture` config switches the scope: `all` (default — testing),
+`errors` (quiet production), `off` (v1.1 behaviour). The `level` config
+filters writing for explicit AND captured records alike.
+
+New read-side actions make the stream useful DURING tests:
+
+- `log_search` — substring + `hours` / `min_level` / `tag` / `agent` /
+  `run_id` filters + up to 5 neighbouring records per hit: "the whole
+  story of run 42" is one action away;
+- `log_health` — the one-glance self-check (files and sizes, errors and
+  warns in the last 24h, the last error record, bus counters): run it
+  after a suspicious silence before you even open the panel;
+- `log_export` — copy the selection into `export-<name>.jsonl` OUTSIDE
+  the rotation, yours to download over SSH;
+- `log_wipe` — archive everything into one chronological
+  `archive-<ts>.jsonl`, then start clean (refuses without
+  `confirm='yes'` — a wipe that answers politely to a stray call is a
+  wipe that deletes evidence).
+
+```json
+{"op": "THEN", "items": [
+  {"act": "log_search", "params": {"q": "failed", "hours": 24,
+          "min_level": "warn", "context": 1}},
+  {"act": "notify_send", "params": {"channel": "telegram",
+          "text": "Failures of the day:\n{logs.hits.text}"}}
+]}
+```
+
+> **Tip:** while testing keep `capture=all` and `level=debug` — every
+> provider answer, every guard verdict and every refusal lands in the
+> stream. For production flip to `capture=errors`, `level=info`: the
+> rotation (5 MB x 3 files by default) keeps the disk bounded either
+> way. The daily `log_digest` patrol tree (see the plugin's README)
+> posts the same story to Discourse in human form.
 
 ## Data & maintenance
 

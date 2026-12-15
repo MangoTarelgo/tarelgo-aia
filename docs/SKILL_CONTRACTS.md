@@ -18,11 +18,11 @@ safe to evolve.
 
 | Contract | Action naming | Parameters (base) | Realized today by |
 |---|---|---|---|
-| `content.publish` | `<platform>_post` | `title`, `body`, `status`, `tags`, `canonical_url`, `slug`, `excerpt`, `image` | v0.9.0 Wave O pack: `wordpress_post`, `ghost_post`, `medium_post`, `devto_post`, `hashnode_post`, `vk_post`, `mastodon_post`, `bluesky_post`, `tg_post`, `discord_post` |
-| `social.comment` | `<platform>_comment` | `target_id`, `text`, `in_reply_to` | Wave O2 (planned): `x_comment`, `reddit_comment`, `tg_reply`, `discord_reply` |
+| `content.publish` | `<platform>_post` | `title`, `body`, `status`, `tags`, `canonical_url`, `slug`, `excerpt`, `image` | v0.9.0 Wave O pack: `wordpress_post`, `ghost_post`, `medium_post`, `devto_post`, `hashnode_post`, `vk_post`, `mastodon_post`, `bluesky_post`, `tg_post`, `discord_post`; v0.9.1 Wave O2: `x_post`, `reddit_post`, `linkedin_post` |
+| `social.comment` | `<platform>_comment` | `target_id`, `text`, `in_reply_to` | v0.9.1 Wave O2 pack: `x_comment`, `reddit_comment` (`thing_id` targeting), `tg_comment` (discussion group), `discord_comment` (bot `message_reference`) |
 | `message.send` | `notify_send` (one hub) | `channel`, `title`, `text`, `tag` | **notify-hub** (bundled since v0.5.0) — operations & alerts, four channels, retries |
-| `lead.capture` | `lead_capture` | `source`, `contact`, `intent`, `payload`, `utm` | Wave O3 (planned): `comment-lead-extractor`, `form-submission-handler`, `lead-router` |
-| `mention.listen` | ingest door / polling | — | **webhook-hub** + **discourse-bridge** (bundled), `page-watch`, `rss-reader`; Wave O2/O3 adds keyword listeners |
+| `lead.capture` | `lead_capture` | `source`, `contact`, `intent`, `payload`, `utm` | v0.9.1 Wave O2: `discourse-lead-tracker` (`discourse_leads` journals rows in exactly this shape; `leads_tail` replays the ledger). Wave O3 (planned): `comment-lead-extractor`, `form-submission-handler`, `lead-router` |
+| `mention.listen` | ingest door / polling | — | **webhook-hub** + **discourse-bridge** (bundled), `page-watch`, `rss-reader`; v0.9.1 Wave O2 adds keyword ears: `brand-mention-listener` (`mentions_check`, feeds + keywords), `hashtag-tracker` (`hashtag_check`, Mastodon timelines + Bluesky public search); Wave O2+ adds remote-API listeners |
 
 Contracts and the existing surfaces overlap on purpose:
 
@@ -99,8 +99,8 @@ the adapter does not exist: scraping is somebody else's repo.
 
 | Wave | Contents |
 |---|---|
-| **O (v0.9.0, this release)** | the ten publishers above + `utm-link-builder`; skipped as already covered: `email-sender` (Pro `smtp-mailer`), `webhook-publisher` (Pro `webhook-out`), `rss-content-curator` (Pro `rss-monitor-pro` + free `rss-reader`), `discourse-writer`/`discourse-monitor` (kernel `discourse_post_topic`/`discourse_post_reply`/`discourse_read_topic` since v0.8.0) |
-| O2 — comments & listeners | `x-publisher`/`x-commenter` (OAuth2 user context), `reddit-publisher`/`reddit-commenter`, `telegram-comments`, `discord-comments`, `linkedin-publisher`, `brand-mention-listener`, `hashtag-tracker`, `discourse-lead-tracker` |
+| **O (v0.9.0)** | the ten publishers + `utm-link-builder`; skipped as already covered: `email-sender` (Pro `smtp-mailer`), `webhook-publisher` (Pro `webhook-out`), `rss-content-curator` (Pro `rss-monitor-pro` + free `rss-reader`), `discourse-writer`/`discourse-monitor` (kernel `discourse_post_topic`/`discourse_post_reply`/`discourse_read_topic` since v0.8.0) |
+| **O2 (v0.9.1, this release)** — comments & listeners | `x-publisher`/`x-commenter` (OAuth2 user context, rotating refresh token in the fs jail), `reddit-publisher`/`reddit-commenter` (script-app OAuth), `telegram-comments` (Bot API discussion-group replies), `discord-comments` (bot identity), `linkedin-publisher` (versioned Posts API), `brand-mention-listener` (keyword ears over feeds, news-search RSS included), `hashtag-tracker` (Mastodon timelines + Bluesky public search), `discourse-lead-tracker` (the forum swarm's participants as contract-shaped leads) |
 | O3 — leads & funnels | `comment-lead-extractor`, `lead-router`, `form-submission-handler`, `landing-feedback-collector`, `dm-auto-responder`, `email-sequence-runner` (on top of Pro `smtp-mailer`) |
 | O4 — analytics & ads | `analytics-reporter`, `google-ads-stats`, `yandex-direct-stats`, `budget-watchdog`, `utm`-aware cross-posting |
 | O5 — media | `image-generator-adapter`, `social-resizer`, `watermarker`, `thumbnail-maker` |

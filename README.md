@@ -112,17 +112,15 @@ Plugin contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
 
 ## Quick Start (15 minutes)
 
-
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env
-
-# generate the hidden panel path and put it into .env:
-python -c "import secrets; print('panel-' + secrets.token_urlsafe(16))"
-
-uvicorn aia.web.app:app --host 127.0.0.1 --port 8000
+curl -fsSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/install.sh | bash
 ```
+
+Press **Enter** at every question to accept the default. When it finishes, the installer prints:
+
+- the panel URL (something like `http://127.0.0.1:8000/panel-xxxxxxxx`),
+- the SSH-tunnel line,
+- the update command.
 
 Open `http://127.0.0.1:8000/<your hidden panel path>` — the first-run setup wizard asks for a passphrase (16+ chars) and TOTP enrollment. Demo data (a safe loopback connect, 2 AIKI, 1 NEURO, 2 tasks) is seeded automatically.
 

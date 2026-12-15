@@ -1,17 +1,8 @@
 # Quick Start — from zero to your first useful agent in 15 minutes
 
-This guide assumes you have:
-- a small VPS (Ubuntu 22.04+ or Debian 12+ recommended, ~2 GB RAM is plenty),
-- SSH access to it,
-- a Telegram account.
+## ⚡ Install in one line
 
-You will end up with an AIKI agent that checks a public API every hour and pings you in Telegram when a price crosses a threshold. No Docker, no nginx, no external SaaS.
-
----
-
-## Step 1 — Install (≈ 3 minutes)
-
-SSH into your server and run:
+The whole Pride lives on ONE small box next to your other apps. Copy ONE line into a fresh VPS (Ubuntu 22.04+ / Debian 12+ recommended, ~2 GB RAM, no Docker, no new open ports):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/install.sh | bash
@@ -23,17 +14,57 @@ Press **Enter** at every question to accept the default. When it finishes, the i
 - the SSH-tunnel line,
 - the update command.
 
-Copy the SSH-tunnel line and run it **on your laptop** (not on the server):
+Read before pipe (recommended):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/install.sh -o install.sh && less install.sh && bash install.sh
+```
+
+With parameters (note `-s --`):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/TarelGo/tarelgo-aia/main/install.sh | bash -s -- \
+  --path /opt/tarelgo-aia --port 8000 --timezone Europe/Berlin --no-demo
+```
+
+Full flags, env twins, exit codes, uninstall, production checklist, and troubleshooting: see the **Install on a VPS — one line** section in the main [README.md](README.md).
+
+> **What it does, briefly:** pre-flight checks → refuses dangerous targets → clones the repo → builds `.venv` → writes `.env` (0600) → installs the hardened systemd unit (`MemoryMax=300M`) → waits up to 90 s for `/health` → prints the panel URL + SSH-tunnel line + update command.
+
+---
+
+This guide assumes you have:
+- a small VPS (Ubuntu 22.04+ or Debian 12+ recommended, ~2 GB RAM is plenty),
+- SSH access to it,
+- a Telegram account.
+
+You will end up with an AIKI agent that checks a public API every hour and pings you in Telegram when a price crosses a threshold. No Docker, no nginx, no external SaaS.
+
+---
+
+## Step 0 — Connect to your panel (≈ 1 minute)
+
+The panel listens on `127.0.0.1:8000` by default — nothing is exposed. From **your laptop** (not the server) open an SSH tunnel:
 
 ```bash
 ssh -L 8080:127.0.0.1:8000 you@your-server.example
 ```
 
-Keep that terminal open. Now open the printed URL in your browser, replacing `8000` with `8080`.
+Keep that terminal open. Open the panel URL printed by the installer in your browser, replacing `8000` with `8080`:
+
+```
+http://localhost:8080/panel-xxxxxxxx
+```
+
+Lost the path? On the server:
+
+```bash
+grep AIA_ADMIN_PATH /opt/tarelgo-aia/.env
+```
 
 ---
 
-## Step 2 — First-run wizard (≈ 1 minute)
+## Step 1 — First-run wizard (≈ 1 minute)
 
 The first time you open the panel, the wizard asks for:
 
@@ -44,7 +75,7 @@ That's it. Demo data is already in place — you'll see 2 AIKI, 1 NEURO, and 2 t
 
 ---
 
-## Step 3 — Add a Telegram bot (≈ 2 minutes)
+## Step 2 — Add a Telegram bot (≈ 2 minutes)
 
 1. In Telegram, open **@BotFather**, send `/newbot`, pick a name and username. Copy the token.
 2. In the AIA panel, go to **Plugins → telegram-link** and paste the token.
@@ -55,7 +86,7 @@ Now the panel can talk to you on Telegram, and you can approve/reject actions fr
 
 ---
 
-## Step 4 — Create a Connect (≈ 2 minutes)
+## Step 3 — Create a Connect (≈ 2 minutes)
 
 For this example we'll monitor a public cryptocurrency price. We'll use CoinGecko's free API — no key needed.
 
@@ -72,7 +103,7 @@ For this example we'll monitor a public cryptocurrency price. We'll use CoinGeck
 
 ---
 
-## Step 5 — Create an AIKI agent (≈ 2 minutes)
+## Step 4 — Create an AIKI agent (≈ 2 minutes)
 
 1. Go to **Pride → New AIKI**.
 2. Fill in:
@@ -83,7 +114,7 @@ For this example we'll monitor a public cryptocurrency price. We'll use CoinGeck
 
 ---
 
-## Step 6 — Create a Trail (Action Tree) (≈ 3 minutes)
+## Step 5 — Create a Trail (Action Tree) (≈ 3 minutes)
 
 Go to **Tasks → New Task**, name it `btc-price-alert`, and paste this tree:
 
@@ -119,7 +150,7 @@ What this does:
 
 ---
 
-## Step 7 — Bind and arm the patrol (≈ 1 minute)
+## Step 6 — Bind and arm the patrol (≈ 1 minute)
 
 1. Open the AIKI card (`price-watcher`).
 2. Under **Bindings**, add:
@@ -131,7 +162,7 @@ What this does:
 
 ---
 
-## Step 8 — Test it
+## Step 7 — Test it
 
 On the Task page, press **Run now**. Watch the Journal:
 

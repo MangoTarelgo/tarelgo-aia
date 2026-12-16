@@ -88,77 +88,108 @@ Now the panel can talk to you on Telegram, and you can approve/reject actions fr
 
 ## Step 3 — Create a Connect (≈ 2 minutes)
 
-For this example we'll monitor a public cryptocurrency price. We'll use CoinGecko's free API — no key needed.
+Instead of a toy API, let's connect a real content source: **Dev.to's public API** (free, no key required). Your scout will pull the top articles of the day and use them as raw material for a post.
 
 1. Go to **Connects → New**.
 2. Fill in:
-   - **Name:** `coingecko`
+   - **Name:** `devto-signals`
    - **Protocol:** `https`
-   - **Host:** `api.coingecko.com`
+   - **Host:** `dev.to`
    - **Port:** `443`
-   - **Path:** `/api/v3/simple/price`
+   - **Path:** `/api/articles`
    - **Network type:** `public`
    - **API key:** leave empty
-3. Save and press **Test connection**. You should see a 200 OK with a JSON body.
+3. Save and press **Test connection**. You should see `200 OK` with a JSON array.
+
+> Want another source later? Add RSS (`rss-reader`), a website (`visit_read`), or your own blog API — the Trail stays almost identical.
 
 ---
 
-## Step 4 — Create an AIKI agent (≈ 2 minutes)
+## Step 4 — Create a Scout agent (≈ 2 minutes)
 
 1. Go to **Pride → New AIKI**.
 2. Fill in:
-   - **Name:** `price-watcher`
-   - **Squad:** `monitoring`
-   - **Daily limit:** `24` (one run per hour max)
+   - **Name:** `content-scout`
+   - **Squad:** `blogger`
+   - **Daily limit:** `2`
+   - **Persona:** `"Tech blogger. Short, punchy, first-person field style. No fluff, no invented facts."`
 3. Save.
+
+This agent is your field reporter. It does not publish on its own — it prepares drafts for you.
 
 ---
 
-## Step 5 — Create a Trail (Action Tree) (≈ 3 minutes)
+## Step 5 — Create the Trail: `trend-to-post` (≈ 3 minutes)
 
-Go to **Tasks → New Task**, name it `btc-price-alert`, and paste this tree:
+Go to **Tasks → New Task**, name it `trend-to-post`, and paste this tree:
 
 ```json
 {
   "op": "THEN",
   "items": [
     {"act": "http_call", "params": {
-        "connect": "coingecko",
-        "method": "GET",
-        "path": "/api/v3/simple/price",
-        "query": "ids=bitcoin&vs_currencies=usd"
+      "connect": "devto-signals",
+      "method": "GET",
+      "path": "/api/articles",
+      "query": "top=1&per_page=3"
     }},
+
     {"act": "generate_text", "params": {
-        "prompt": "The current BTC price is {response.bitcoin.usd} USD. If it is above 100000, write one short sentence: 'BTC is above 100k'. Otherwise write exactly: 'NO_ALERT'."
+      "prompt": "You are a sharp tech blogger. Pick the most interesting article from this JSON and write a 4-line post in my voice: hook, 2 facts, takeaway.\n\nArticle title: {response.0.title}\nDescription: {response.0.description}\nLink: {response.0.url}\n\nDo not invent facts. Keep it under 600 characters."
     }},
-    {"act": "notify_send", "params": {
-        "channel": "telegram",
-        "title": "BTC alert",
-        "text": "{text}"
+
+    {"act": "store", "params": {"var": "post_draft", "path": "text"}},
+    {"act": "text_guard", "params": {"mode": "block"}},
+
+    {"act": "utm_build", "params": {
+      "url": "{response.0.url}",
+      "source": "telegram",
+      "medium": "channel",
+      "campaign": "daily-scout"
+    }},
+
+    {"act": "wait_approval", "params": {
+      "prompt": "Daily draft is ready. Approve posting?\n\n{post_draft}",
+      "via": "telegram"
+    }},
+
+    {"act": "tg_post", "params": {
+      "channel": "@your_blog_channel",
+      "text": "{post_draft}\n\n{utm.link}"
+    }},
+
+    {"act": "log_event", "params": {
+      "level": "info",
+      "msg": "Scout post published: {utm.link}"
     }}
   ]
 }
 ```
 
-What this does:
+**What each line solves for a blogger:**
+- `http_call` — pulls 3 fresh articles from Dev.to, no manual scrolling.
+- `generate_text` — NEURO writes a tight post in your persona instead of a generic summary.
+- `store` — keeps the draft for later steps.
+- `text_guard` — blocks spam/banned words before anything leaves your server.
+- `utm_build` — adds tracking tags deterministically.
+- `wait_approval` — pauses the run and sends the draft to Telegram; silence = REJECT.
+- `tg_post` — publishes only after you tap Approve.
+- `log_event` — records the published link in the flight recorder.
 
-1. `http_call` hits CoinGecko, response lands in `{response}`.
-2. `generate_text` reads `{response.bitcoin.usd}` and produces either an alert or `NO_ALERT`.
-3. `notify_send` sends the result to your Telegram.
-
-> For a real alert you'd add an `IF` guard to skip `notify_send` when `{text}` equals `NO_ALERT`. Left as an exercise — see **Action Trees** in the main README.
+> **No channel yet?** Replace `tg_post` with `telegram_send` (and enable `telegram-link` / `telegram-approval`) to receive the approved post in your DM instead.  
+> **Publishing to a site?** Swap `tg_post` for `wordpress_post` or `ghost_post` with `"require_approval": "true"`.
 
 ---
 
-## Step 6 — Bind and arm the patrol (≈ 1 minute)
+## Step 6 — Bind and arm the Patrol (≈ 1 minute)
 
-1. Open the AIKI card (`price-watcher`).
+1. Open the AIKI card (`content-scout`).
 2. Under **Bindings**, add:
-   - **Connect:** `coingecko`
-   - **Task:** `btc-price-alert`
-   - **Window:** `00:00–23:59`
-   - **Runs per day:** `24`
-3. Save. The Patrol page now shows the binding scheduled.
+   - **Connect:** `devto-signals`
+   - **Task:** `trend-to-post`
+   - **Window:** `09:00–11:00`
+   - **Runs per day:** `1`
+3. Save. The Patrol page now shows the binding scheduled — one morning run, human-like timing.
 
 ---
 
@@ -166,31 +197,35 @@ What this does:
 
 On the Task page, press **Run now**. Watch the Journal:
 
-- every action is logged,
-- tokens and durations are shown,
-- the first failing action's detail is shown if anything goes wrong.
+- every action is logged with trace and duration,
+- `text_guard` verdict is visible,
+- the run pauses on `wait_approval` and sends the draft to Telegram.
 
-If all is well, you'll get a Telegram message within a few seconds.
+In Telegram, reply `approve <id>` — the post goes out with its UTM link.  
+Reply `reject <id>` or ignore it — nothing is published.
+
+If anything fails, the Journal shows the **first failing action** with the exact reason. Use `log_health` / `log_search` for a quick self-check.
 
 ---
 
 ## What you just built
 
-- A **Connect** to an external API (`coingecko`).
-- An **AIKI** worker (`price-watcher`) with a daily quota.
-- A **Trail** (`btc-price-alert`) that fetches, reasons, and notifies.
-- A **Binding** that runs it 24 times a day on a schedule.
+- A **Connect** to a real content source (`dev.to`).
+- A **Scout AIKI** (`content-scout`) with daily quota and persona.
+- A **Trail** (`trend-to-post`) that researches, writes, guards, tracks, and waits for approval.
+- A **Binding** that runs it once every morning.
+- A **HITL loop** in Telegram where the human remains the Leader.
 
-Scale it up: add more Connects (Notion, Google Sheets, Solana RPC, your CRM), more AIKI (each with its own squad and window), and more Trails. The formula is the same every time:
+The formula scales to any blogger workflow:
 
-**Pride + Trails + Connects + HITL = any task.**
+**Source (Connect) + Scout (AIKI) + Voice (NEURO) + Guard + HITL = content on autopilot with zero loss of control.**
 
 ---
 
 ## Next steps
 
-- [RECIPES.md](RECIPES.md) — 5 ready-made Connects recipes (Notion, Google Sheets, Solana, page-watch, Telegram channel).
-- [PLAYBOOKS.md](PLAYBOOKS.md) — bigger scenarios (forum swarm, outreach pack, conversation pack).
+- [RECIPES.md](RECIPES.md) — more Connects recipes (Notion, Google Sheets, page-watch, Telegram).
+- [PLAYBOOKS.md](PLAYBOOKS.md) — **The Blogger Field Expedition**: multiple agents across locations, squad pause, editorial synthesis, and channel publishing.
 - Main [README.md](README.md) — production checklist, security posture, troubleshooting.
 
 ---

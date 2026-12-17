@@ -1,11 +1,11 @@
-# Bundled Plugins — full catalog (51)
+# Bundled Plugins — full catalog (56)
 
 Every plugin is free, bundled with the core, and disabled until you enable it on the **Plugins** page. Capabilities are declared per manifest; secrets are Fernet-encrypted; every config field has a hover tooltip in the panel.
 
 Plugin contract (API 2.1): [docs/PLUGIN_API.md](docs/PLUGIN_API.md).  
 Skill contracts: [docs/SKILL_CONTRACTS.md](docs/SKILL_CONTRACTS.md).
 
-**Contents:** [Security](#security-default-on) · [Channels & approvals](#channels--approvals) · [Publishers](#publishers) · [Commenters](#commenters) · [Listeners & research](#listeners--research) · [Forum bridge](#forum-bridge) · [Onboarding & composition](#onboarding--composition) · [Observability](#observability) · [Protocol](#protocol) · [Reference](#reference)
+**Contents:** [Security](#security-default-on) · [Channels & approvals](#channels--approvals) · [Publishers](#publishers) · [Commenters](#commenters) · [Listeners & research](#listeners--research) · [Forum bridge](#forum-bridge) · [Code hosting](#code-hosting) · [Onboarding & composition](#onboarding--composition) · [Observability](#observability) · [Protocol](#protocol) · [Reference](#reference)
 
 ---
 
@@ -105,12 +105,21 @@ Under `mention.listen` / `lead.capture`.
 
 ---
 
+## Code hosting
+
+| Plugin | Version | What it does |
+|---|---|---|
+| **`tarelgo-github`** | v1.0.0 | The pride on GitHub: `gh_repo_get`, `gh_file_read`, `gh_branch_list/create`, `gh_commit_file` (one-file push), `gh_pr_create/list/comment/merge`, `gh_issue_create/list/comment/close`, `gh_release_create/list`, `gh_search` (repos/issues/code). Single host allowlist (`api.github.com`), fine-grained PAT in secrets, `User-Agent: TarelGo-AIA/<ver>` on every call. Signed webhooks IN (`x-hub-signature-256` fail-closed, delivery dedupe) hand off issues/PRs/pushes/releases into REAL kernel tasks with `{{gh_*}}` placeholders. |
+
+---
+
 ## Onboarding & composition
 
 | Plugin | Version | What it does |
 |---|---|---|
 | **`service-onboarder`** | v1.0 | Registration checklists for GitHub, Telegram bots, Discord bots, Notion, Google Cloud, SMTP, Mastodon, Bluesky, OpenAI, Anthropic and Discourse (official URLs and steps only — no plugin ever fills signup forms). `onboard_verify` checks freshly pasted token against service's OFFICIAL whoami endpoint before any publisher trusts it. Token scrubbed from every error and never lands in facts or bell — result names the ACCOUNT. |
 | **`task-composer`** | v1.0 | Prompt-plugin for creating complex tasks: `compose_guide` emits versioned composer prompt (house contract for drafting plans as ONE JSON action tree), LLM drafts, `compose_validate` checks draft against frozen kernel tree contract (ops, guards, conditions, depth/step caps, `wait_approval` REQUIRED before side effects), `compose_submit` turns approved plan into REAL kernel task for named agent. LLM proposes; plugin disposes. |
+| **`plugin-forge`** | v1.0.0 | **TarelGo Forge** — the visual plugin constructor (the Smithy of the Pride): drag-and-drop canvas (vanilla JS + SVG, served by the kernel at `/forge` under the hidden panel) turns a block graph into a ready package — plugin.yaml, main.py with hook skeletons, SKILL.md in `tarelgo-skill/1.0` format, tests, LICENSE, sha256 MANIFEST.json. Graph is DATA: Jinja2-only generation, no eval, path traversal impossible by construction, reachable `side_effect` without `wait_approval` is a validation ERROR (auto-HITL), prompt-injection screening on text fields, Install into `plugins/` is a privileged admin switch (default off, always audited). Action surface: `forge_validate`, `forge_generate` (fs-jailed). Trail button exports `tarelgo-trail/1.0`. Kill switch `TARELGO_FORGE=0`. |
 
 ---
 

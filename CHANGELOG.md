@@ -4,6 +4,204 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.99] — 2026-12-18
+
+### Added — Skills (TarelGo Skill Pack 1.0) + OAuth 2.1 for external agents
+
+The release-candidate kernel opens ONE new surface — skills — and ONE new
+inbound door — OAuth 2.1 — with the same threat-fit discipline as the
+ingest wave: the kernel never trusts, never executes, and always audits.
+
+**Skills: instructions as data, never code.** A skill is a bundle
+(`SKILL.md` front-matter + optional `.md .txt .json .yaml .csv` resources;
+executables are REJECTED at install) in the **`tarelgo-skill/1.0` format**:
+the `format:` tag in the front-matter is REQUIRED and baked into every
+signed manifest, so a TarelGo skill bundle is recognizable by people,
+tools and the future skill-sharing infrastructure. The trust pipeline, all
+kernel-enforced:
+
+- install: SHA-256 manifest over every file, size/count caps
+  (64 KB body, 1 MB bundle, 32 files), copy into `data/skills/<name>/`;
+- sign: the instance publishes with its own ed25519 key (auto-generated,
+  private half Fernet-encrypted at rest);
+- verify: a signature from a publisher key pinned in the admin trust store
+  -> `verified`; anything else -> `quarantined` — present in the panel,
+  never usable by agents;
+- review: the admin accepts-after-reading (`reviewed`) — the HITL gate for
+  unsigned packs, logged in the audit log;
+- use: the kernel action `skill_use` re-hashes the bundle on EVERY call —
+  on-disk drift auto-quarantines the skill instantly and rings the error
+  bell; `limits.runs_per_day` is enforced per skill per day;
+- panel: the Skills page (import from the `data/skills_inbox` drop zone
+  only, review queue, trust store, per-skill counters).
+
+Shipped pack: `skills/tarelgo-aia-remote` — the skill THIS instance shares
+with external AI agents so THEY can drive AIA (OAuth login, task
+submission, HITL verdicts, skills/events reads).
+
+**OAuth 2.1 (Authorization Code + PKCE, S256 only) for external agents.**
+The external agent is a guest, not an admin:
+
+- every grant starts with a human consent INSIDE the hidden panel
+  (session + CSRF); an agent can never self-authorize;
+- scopes are a fixed catalogue mapped 1:1 to `/api/v1` doors
+  (`tasks:submit`, `tasks:read`, `approvals:read`, `approvals:resolve`,
+  `skills:read`, `events:read`) — no scope, no door;
+- opaque bearer tokens, SHA-256-hashed at rest, 15-minute TTL; refresh
+  tokens rotate on every use and a REUSED refresh token revokes the whole
+  token family (OAuth 2.1 stolen-token detection);
+- RFC 7009 revocation endpoint, client delete/disable kills everything;
+- per-client daily caps (tokens/day, API calls/day — Unbounded
+  Consumption), IP allowlist applies, every call audited as
+  `oauth:<client_id>`;
+- new routes: panel `/oauth` (clients, tokens snapshot, consent) and
+  public `/api/oauth/token`, `/api/oauth/revoke`, `/api/v1/*` — all with
+  opaque errors (the CWE-209 discipline from v0.9.6 applies from day one).
+
+New env flags (brand policy v0.9.99): the flags of NEW, externally visible
+subsystems carry the **TARELGO_ prefix** — `TARELGO_SKILLS=0` /
+`TARELGO_OAUTH=0` (+ `TARELGO_OAUTH_ACCESS_TTL_MIN`,
+`TARELGO_OAUTH_REFRESH_TTL_DAYS`, `TARELGO_OAUTH_TOKENS_PER_DAY`,
+`TARELGO_OAUTH_API_CALLS_PER_DAY`) hard-disable / tune each subsystem.
+Pre-existing internal flags keep their `AIA_` names for upgrade
+compatibility.
+
+Brand visibility on the external surface: every external door stamps
+`X-TarelGo-AIA: tarelgo-aia/<version>` on its responses (the `/ingest`
+webhook door and the whole `/api/` surface), 401 answers carry the RFC 6750
+`WWW-Authenticate: Bearer realm="TarelGo-AIA"` header, `/api/v1/me` and
+`/api/v1/skills` announce the skills format (`tarelgo-skill/1.0`) and pack
+version, and outbound `http_call` requests identify as
+`User-Agent: TarelGo-AIA/<version>`. The brand is visible wherever an
+external party talks to — or about — the kernel.
+
+No new dependencies (ed25519 rides the existing `cryptography`), no schema
+changes (registry and tokens live in kv), plugins untouched.
+
+New suite: `tests/test_local_v099.py` — 100 checks, ALL GREEN (125 assertions
+including the negative branches that only fire when a guard fails to refuse).
+
+### Added — The skill-sharing standard (tarelgo-artifact/1.0) + tarelgo-github plugin
+
+**Skills now TRAVEL.** The distribution standard rides on top of the bundle
+format: an exported skill is a single `.tskill` file — a ZIP envelope
+declaring `artifact_format: tarelgo-artifact/1.0` that carries the bundle
+(`SKILL.md` + resources), the canonical signed manifest, the DETACHED
+ed25519 signature and the publisher key, so any other TarelGo AIA instance
+can verify it offline and import it:
+
+- export: only a CLEAN bundle travels — every pinned file is re-hashed, a
+  drifted or planted bundle refuses to export (loudly, record untouched);
+  the artifact is byte-deterministic (fixed ZIP timestamps), so the same
+  content always produces the same artifact;
+- import: the signature over the manifest is verified against the
+  publisher key INSIDE the envelope — tampered content, a broken signature
+  or a planted extra file is refused OUTRIGHT, before anything touches the
+  disk; trust follows the same pipeline as a folder install (pinned
+  publisher key -> `verified`, anything else -> `quarantined` for the
+  admin review), and the ORIGINAL signature + key stay in the record so
+  the custody chain from the exporter is preserved;
+- kernel API: `export_skill` / `inspect_skill_artifact` /
+  `import_skill_bytes` / `import_skill_artifact`; artifacts land in
+  `data/skills_outbox/`, imports come from the `data/skills_inbox`
+  drop zone;
+- panel: Export `.tskill` button per skill, "Import a signed artifact"
+  card with the inbox `.tskill` candidates;
+- OAuth doors: `GET /api/v1/skills/{name}/artifact` (scope `skills:read`,
+  same visibility rule as the list door) and `POST /api/v1/skills/import`
+  (new scope `skills:install`) — an external agent can distribute skills
+  but never grant them trust;
+- `/api/v1/me` and `/api/v1/skills` announce `artifact_format`, and the
+  shipped remote-skill pack's `endpoints.json` documents both doors.
+
+**`tarelgo-github` 1.0.0 — the pride's GitHub integration.** One host
+allowlist (`api.github.com`), a fine-grained PAT in Fernet-encrypted
+secrets, and `User-Agent: TarelGo-AIA/<version>` on every call:
+
+- tree actions (16): `gh_repo_get`, `gh_file_read`, `gh_branch_list`,
+  `gh_branch_create`, `gh_commit_file` (one-file push with automatic
+  current-sha handling — a stale sha fails loudly instead of clobbering),
+  `gh_pr_create/list/comment/merge`, `gh_issue_create/list/comment/close`,
+  `gh_release_create/list`, `gh_search` (repos/issues/code, `repo:`
+  qualifier added automatically);
+- signed webhooks IN through `/ingest/tarelgo-github`: the GitHub-native
+  HMAC (`x-hub-signature-256`) is verified fail-closed — no
+  `webhook_secret` configured means every delivery is refused loudly;
+  retries dedupe on the `x-github-delivery` GUID (24 h window); every
+  delivery lands in the fs-jail journal;
+- handoff into the trail: `issues.opened/reopened`,
+  `pull_request.opened/reopened`, `push` and `release.published` become
+  REAL kernel tasks via `ctx.tasks_submit` (kernel-owned guards: agent
+  active, tree validator, per-plugin daily cap) with `{{gh_event}}
+  {{gh_repo}} {{gh_title}} {{gh_url}} {{gh_sender}} {{gh_json}}`
+  placeholders injected; with no `default_agent_id` configured, events are
+  journalled and logged instead of failing — GitHub never sees a failure
+  storm.
+
+### Added — Forge, the visual plugin constructor (plugin-forge 1.0.0)
+
+The Smithy of the Pride: a drag-and-drop canvas (vanilla JS + SVG, zero
+dependencies, no CDN, ~8 KB gzip) that turns a block graph into a ready
+plugin package — `plugin.yaml`, `main.py` with runnable hook skeletons,
+`SKILL.md` in the `tarelgo-skill/1.0` format, smoke tests, LICENSE and a
+sha256 `MANIFEST.json` (`tarelgo-plugin-manifest/1.0`). Served by a thin
+kernel mount (`routes_forge.py`) under the hidden panel at `/forge` —
+session + CSRF enforced by the Guard, graph JSON travels as a form field so
+the kernel CSRF contract is untouched; no `/api/*` surface is opened.
+
+Security posture (graphs are DATA): generation only through Jinja2
+(SandboxedEnvironment + StrictUndefined), user text crosses into generated
+Python as JSON-escaped literals, generated code is never executed
+server-side; graph names follow the kernel plugin-name discipline (path
+traversal impossible by construction, resolved-prefix re-check as defense in
+depth); a reachable `side_effect` action without a `wait_approval` on its
+path is a VALIDATION ERROR (auto-HITL, fail-safe reject); cycles without a
+condition exit are refused; text fields are screened for prompt-injection
+patterns; permissions declared on the graph must cover the nodes' needs;
+the plugin writes only inside its fs jail (`forge-out/`), installing into
+`plugins/` requires the admin's `allow_install_into_plugins` switch (default
+off, never overwrites without Force) and every save/export/install is
+audited in the bell. Kill switch: `TARELGO_FORGE=0`.
+
+Action surface: `forge_validate` / `forge_generate` (fs-jailed). The Trail
+button exports `tarelgo-trail/1.0` JSON validated against the published
+schema of the new [TarelGo Standards](https://github.com/TarelGo/tarelgo-standards)
+repository (TRAIL / CONNECT / PROFILE).
+
+New suite: `plugins/plugin-forge/tests/test_plugin_forge.py` — 20 checks,
+ALL GREEN (manifest validity, all-template generation, auto-HITL refusal,
+path traversal, duplicates, injection refusal, cycle rule, action
+round-trip, panel route smoke, cross-repo trail-schema conformance).
+
+## [0.9.6] — 2026-12-18
+
+### Fixed — security hardening (GitHub CodeQL)
+
+Three CodeQL code-scanning alerts on `main` are closed in code — no new
+dependencies, no schema/API changes, no plugin-pack churn:
+
+- **Clear-text storage of sensitive information** —
+  `plugins/email-link/plugin.py` (py/clear-text-storage-sensitive-data,
+  High): the inbox journal now encrypts every line with the kernel Fernet
+  master key (`aia/crypto.py`, `data/master.key`, 0600) and creates
+  `inbox.jsonl` with 0600 permissions. Legacy plaintext rows written by
+  earlier versions stay readable in `email_tail`.
+- **Use of a broken/weak cryptographic hash on sensitive data** —
+  `plugins/wechat-adapter/main.py` (py/weak-sensitive-data-hashing, High):
+  SHA1 is mandated by the WeChat MP server-verification wire protocol and
+  cannot be upgraded; the call is annotated `usedforsecurity=False`
+  (wire digest, not a KDF) with the rationale documented in the
+  docstring. The comparison remains constant-time
+  (`hmac.compare_digest`).
+- **Information exposure through an exception** —
+  `aia/web/routes_ingest.py` (py/stack-trace-exposure, Medium): the
+  /ingest door no longer echoes plugin hook error text to the caller.
+  The full error stays in the server-side event log; the client receives
+  an opaque reason plus a correlation ref
+  (`{"ok": false, "error": "plugin hook failed (ref xxxxxxxx)"}`).
+
+VERSION: 0.9.5 -> 0.9.6.
+
 ## [0.9.5] — 2026-12-16
 
 ### Added — the visitor installer wave

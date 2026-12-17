@@ -27,7 +27,10 @@ XML_CLICK = """<xml>
 
 
 def _sig(token, ts, nonce):
-    return hashlib.sha1("".join(sorted([token, ts, nonce])).encode()).hexdigest()
+    # Same protocol-mandated digest the adapter must reproduce (see
+    # check_signature in main.py for the SHA1 rationale).
+    raw = "".join(sorted([token, ts, nonce])).encode()
+    return hashlib.sha1(raw, usedforsecurity=False).hexdigest()
 
 
 # ---------------------------------------------------------------------------

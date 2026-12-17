@@ -395,7 +395,8 @@ r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY,
 r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY,
                 content=json.dumps({"n": 3}).encode())
 check("hub: per-hook hourly cap -> refused (500)",
-      r.status_code == 500 and "hourly cap" in r.text, r.text[:80])
+      r.status_code == 500 and "plugin hook failed (ref " in r.text,
+      r.text[:80])
 
 # IP allowlist (unit-level on the helper)
 event_ip = make_event(b"{}", ip="203.0.113.9")

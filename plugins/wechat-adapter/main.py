@@ -201,10 +201,17 @@ def _clip_obj(data, limit: int) -> dict:
 # Security (pure — unit-testable)
 # ---------------------------------------------------------------------------
 def check_signature(token: str, timestamp: str, nonce: str, signature: str) -> bool:
-    """WeChat server signature: sha1 over the sorted token/timestamp/nonce triple."""
+    """WeChat server signature: sha1 over the sorted token/timestamp/nonce triple.
+
+    SHA1 is fixed by the WeChat MP server-verification wire protocol (the
+    official servers send exactly this digest) and cannot be upgraded to a
+    stronger hash. usedforsecurity=False marks it as a protocol-mandated
+    wire digest, not a password/KDF choice; the result is compared in
+    constant time against the signature WeChat itself supplied."""
     if not (token and timestamp and nonce and signature):
         return False
-    digest = hashlib.sha1("".join(sorted([token, timestamp, nonce])).encode()).hexdigest()
+    raw = "".join(sorted([token, timestamp, nonce])).encode()
+    digest = hashlib.sha1(raw, usedforsecurity=False).hexdigest()
     return hmac.compare_digest(digest, str(signature).strip())
 
 

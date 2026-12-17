@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.9.5"
+VERSION = "0.9.99"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -163,6 +163,26 @@ PLUGIN_TASK_NAME_CAP = 120          # max chars of a plugin-submitted task name
 # never blocks: subscribers run inline with crash isolation (see
 # aia/plugins/events.py).
 SECURITY_HOOK_TIMEOUT_S = max(1, int(env("AIA_SECURITY_HOOK_TIMEOUT", "10")))
+
+# --- Skills & external agent API (v0.9.99) ----------------------------------
+# Brand note (v0.9.99): flags of NEW, externally visible subsystems carry the
+# TARELGO_ prefix so operators and third parties always see whose standard
+# they are configuring. Pre-existing internal flags keep their AIA_ names for
+# upgrade compatibility.
+# Skills are DATA (SKILL.md bundles), never code: the kernel only verifies,
+# stores and serves them. TARELGO_SKILLS=0 hard-disables the whole subsystem.
+SKILLS_ON = env("TARELGO_SKILLS", "1") == "1"
+# OAuth 2.1 + PKCE for external agents (the /api/v1 doors). TARELGO_OAUTH=0
+# closes every OAuth route — use it to stand the bridge down in one flag.
+OAUTH_ON = env("TARELGO_OAUTH", "1") == "1"
+OAUTH_ACCESS_TTL_MIN = max(1, int(env("TARELGO_OAUTH_ACCESS_TTL_MIN", "15")))
+OAUTH_REFRESH_TTL_DAYS = max(1, int(env("TARELGO_OAUTH_REFRESH_TTL_DAYS", "14")))
+OAUTH_MAX_TOKENS_PER_CLIENT_DAY = max(1, int(env("TARELGO_OAUTH_TOKENS_PER_DAY", "20")))
+OAUTH_MAX_API_CALLS_DAY = max(1, int(env("TARELGO_OAUTH_API_CALLS_PER_DAY", "300")))
+# TarelGo Forge — the visual plugin constructor (the /forge panel page, served
+# from plugins/plugin-forge when the plugin is enabled). TARELGO_FORGE=0 hides
+# the whole surface in one flag.
+FORGE_ON = env("TARELGO_FORGE", "1") == "1"
 
 # --- Ingest endpoint (v0.5.0, Plugin API 1.4) ---
 # Public base URL shown on the Plugins page for copy-paste webhook URLs

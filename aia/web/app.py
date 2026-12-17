@@ -164,7 +164,24 @@ class Guard(BaseHTTPMiddleware):
         path = request.url.path
 
         if any(path == p or path.startswith(p + "/") for p in PUBLIC_PATHS):
-            return await call_next(request)
+            resp = await call_next(request)
+            # v0.9.99 brand policy: every external door signs itself — webhook
+            # callers (Discourse, GitHub, hubs) and health probes always see
+            # whose kernel answered.
+            resp.headers["X-TarelGo-AIA"] = "tarelgo-aia/" + config.VERSION
+            return resp
+
+        # v0.9.99: the OAuth API surface lives OUTSIDE the hidden panel and
+        # self-authenticates with bearer tokens + scopes (routes_api.py /
+        # routes_oauth.py public endpoints). The IP allowlist still applies.
+        if path == "/api" or path.startswith("/api/"):
+            ip = request.client.host if request.client else "-"
+            if config.IP_ALLOWLIST and ip not in config.IP_ALLOWLIST:
+                resp = PlainTextResponse("Forbidden", status_code=403)
+            else:
+                resp = await call_next(request)
+            resp.headers["X-TarelGo-AIA"] = "tarelgo-aia/" + config.VERSION
+            return resp
 
         if not path.startswith(PANEL):
             return PlainTextResponse("Not found", status_code=404)
@@ -285,7 +302,7 @@ def _shutdown():
 
 
 # ------------------------------------------------------------------ routers
-from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest  # noqa: E402
+from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge  # noqa: E402
 
 prefix = PANEL
 app.include_router(routes_auth.router, prefix=prefix)
@@ -295,6 +312,19 @@ app.include_router(routes_tasks.router, prefix=prefix)
 app.include_router(routes_ops.router, prefix=prefix)
 app.include_router(routes_chat.router, prefix=prefix)
 app.include_router(routes_plugins.router, prefix=prefix)
+# v0.9.99: Skills + OAuth 2.1 — the panel-side management pages and the
+# consent flow (session + CSRF enforced by the Guard), plus the bearer-token
+# API surface for external agents (self-authenticating, outside the panel).
+app.include_router(routes_skills.router, prefix=prefix)
+app.include_router(routes_oauth.router, prefix=prefix)
+app.include_router(routes_oauth.public_router)
+# v0.9.99: TarelGo Forge — the visual plugin constructor. The thin kernel
+# mount for plugins/plugin-forge: the canvas page + its JSON API live under
+# the hidden panel (session + CSRF enforced by the Guard); the plugin keeps
+# the logic, the kernel keeps the privilege (Install into plugins/).
+app.include_router(routes_forge.router, prefix=prefix)
+routes_forge.mount_static(app)
+app.include_router(routes_api.router)
 # v0.5.0: the public ingest door lives OUTSIDE the hidden panel — one
 # token-gated endpoint that forwards inbound webhooks to plugin hooks.
 app.include_router(routes_ingest.router)

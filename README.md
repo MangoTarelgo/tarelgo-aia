@@ -67,8 +67,6 @@ Every page below is a **static preview with sample data**: same layout, same des
 | Journal | <https://tarelgo.com/aia/demo_runs/> |
 | Events | <https://tarelgo.com/aia/demo_events/> |
 
-Serve your own copy: upload the [`demo/`](demo/) folder to any static path — each subfolder carries its own `index.html`.
-
 ---
 
 ## The Pride & Connects

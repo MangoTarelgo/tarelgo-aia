@@ -1078,6 +1078,29 @@ def act_notify_admin(params: dict, ctx: dict):
     return True, msg
 
 
+def act_skill_use(params: dict, ctx: dict):
+    """v0.9.99 (Skills 1.0): load a verified/reviewed skill into the run.
+    {"act": "skill_use", "params": {"name": "release-notes"}}
+
+    The body arrives as the ACTION RESULT (tool origin), so it flows through
+    the normal guards — prompt-injection-guard and every after_tool_call
+    hook see it like any other tool output. The kernel refuses anything but
+    verified/reviewed status, re-hashes the bundle on every call (drift ->
+    instant auto-quarantine) and enforces the per-skill daily cap. Skills
+    are DATA: nothing here executes skill code."""
+    from .. import skills  # late import: skills.py must not pull the engine
+    name = (params.get("name") or params.get("skill") or "").strip()
+    if not name:
+        return False, "skill_use: 'name' is required"
+    try:
+        body = skills.use(name, actor=f"agent:{ctx.get('agent_name', '?')}")
+    except skills.SkillError as exc:
+        db.event("warn", "skills",
+                 f"[{ctx.get('agent_name', '?')}] skill_use refused for '{name}'")
+        return False, f"skill_use: {exc}"
+    return True, body
+
+
 def act_store(params: dict, ctx: dict):
     """v0.3.4: save a value into a named variable for later actions.
     {"act": "store", "params": {"var": "my_api_key", "path": "response.api_key"}}
@@ -1162,6 +1185,7 @@ DISPATCH = {
     "store": act_store,
     "notify_admin": act_notify_admin,
     "wait_approval": act_wait_approval,
+    "skill_use": act_skill_use,
 }
 
 

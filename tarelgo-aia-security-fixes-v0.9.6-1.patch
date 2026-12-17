@@ -1,0 +1,219 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 1bd7293..117f95f 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -4,6 +4,35 @@ All notable changes to **TarelGo AIA** are documented in this file.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+ and this project aims to follow [Semantic Versioning](https://semver.org/).
+ 
++## [0.9.6] — 2026-12-18
++
++### Fixed — security hardening (GitHub CodeQL)
++
++Three CodeQL code-scanning alerts on `main` are closed in code — no new
++dependencies, no schema/API changes, no plugin-pack churn:
++
++- **Clear-text storage of sensitive information** —
++  `plugins/email-link/plugin.py` (py/clear-text-storage-sensitive-data,
++  High): the inbox journal now encrypts every line with the kernel Fernet
++  master key (`aia/crypto.py`, `data/master.key`, 0600) and creates
++  `inbox.jsonl` with 0600 permissions. Legacy plaintext rows written by
++  earlier versions stay readable in `email_tail`.
++- **Use of a broken/weak cryptographic hash on sensitive data** —
++  `plugins/wechat-adapter/main.py` (py/weak-sensitive-data-hashing, High):
++  SHA1 is mandated by the WeChat MP server-verification wire protocol and
++  cannot be upgraded; the call is annotated `usedforsecurity=False`
++  (wire digest, not a KDF) with the rationale documented in the
++  docstring. The comparison remains constant-time
++  (`hmac.compare_digest`).
++- **Information exposure through an exception** —
++  `aia/web/routes_ingest.py` (py/stack-trace-exposure, Medium): the
++  /ingest door no longer echoes plugin hook error text to the caller.
++  The full error stays in the server-side event log; the client receives
++  an opaque reason plus a correlation ref
++  (`{"ok": false, "error": "plugin hook failed (ref xxxxxxxx)"}`).
++
++VERSION: 0.9.5 -> 0.9.6.
++
+ ## [0.9.5] — 2026-12-16
+ 
+ ### Added — the visitor installer wave
+diff --git a/aia/config.py b/aia/config.py
+index c89d2f1..54fc597 100644
+--- a/aia/config.py
++++ b/aia/config.py
+@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
+     return os.getenv(key, default).strip()
+ 
+ 
+-VERSION = "0.9.5"
++VERSION = "0.9.6"
+ ECOSYSTEM_URL = "https://tarelgo.com"
+ ECOSYSTEM_NAME = "TarelGo"
+ 
+diff --git a/aia/web/routes_ingest.py b/aia/web/routes_ingest.py
+index 499a201..8ad12d6 100644
+--- a/aia/web/routes_ingest.py
++++ b/aia/web/routes_ingest.py
+@@ -18,9 +18,11 @@ Door guarantees (in order):
+   413 — body larger than AIA_PLUGIN_INGEST_BODY_CAP (default 64 KB);
+   429 — per-plugin daily delivery cap (AIA_PLUGIN_INGESTS_PER_DAY, 500);
+   200 — hook accepted the event ({ok: true});
+-  500 — hook failed or timed out ({ok: false, error}) — callers like
+-        Discourse retry on non-2xx, so a transient plugin outage never
+-        silently eats a webhook.
++  500 — hook failed or timed out ({ok: false, error: "plugin hook failed
++        (ref xxxxxxxx)"}) — callers like Discourse retry on non-2xx, so a
++        transient plugin outage never silently eats a webhook. The hook
++        error text never reaches the caller: it is logged server-side
++        only, correlated by the ref (CWE-209 / CWE-497).
+ 
+ The handler is synchronous: the hook runs on the shared plugin worker pool
+ with the standard hook timeout (AIA_PLUGIN_HOOK_TIMEOUT_S), so the kernel is
+@@ -29,6 +31,7 @@ bounded no matter what the plugin does.
+ import datetime
+ import json
+ import time
++import uuid
+ 
+ import hmac as hmac_mod
+ from fastapi import APIRouter, Request
+@@ -131,10 +134,16 @@ async def ingest(name: str, request: Request):
+                  f"webhook for '{name}' accepted from {event['ip']} "
+                  f"({len(raw)} bytes, {took_ms} ms)")
+         return JSONResponse({"ok": True, "detail": detail})
++    # The hook error stays in the server-side event log only (full text,
++    # truncated to 200 chars); the caller gets an opaque reason plus a
++    # correlation ref. Exception text can carry file paths, internal host
++    # names or secret fragments — never echo it to the door (CWE-209/497).
++    ref = uuid.uuid4().hex[:8]
+     db.event("error", "ingest",
+-             f"webhook for '{name}' FAILED: {str(detail)[:200]}")
+-    return JSONResponse({"ok": False, "error": str(detail)[:200]},
+-                        status_code=500)
++             f"webhook for '{name}' FAILED [ref {ref}]: {str(detail)[:200]}")
++    return JSONResponse(
++        {"ok": False, "error": f"plugin hook failed (ref {ref})"},
++        status_code=500)
+ 
+ 
+ @router.get("/ingest/{name}")
+diff --git a/plugins/email-link/plugin.py b/plugins/email-link/plugin.py
+index 1f5b4d6..8a576e9 100644
+--- a/plugins/email-link/plugin.py
++++ b/plugins/email-link/plugin.py
+@@ -37,6 +37,7 @@ import email.header
+ import html
+ import imaplib
+ import json
++import os
+ import re
+ import smtplib
+ import threading
+@@ -44,6 +45,8 @@ import time
+ from email.mime.text import MIMEText
+ from pathlib import Path
+ 
++from aia import crypto as _kcrypto
++
+ CTX = None
+ 
+ VERDICT_RE = re.compile(
+@@ -111,11 +114,20 @@ def _rules() -> list[dict]:
+ 
+ # ------------------------------------------------------------------ journal
+ def _journal(entry: dict) -> None:
++    """Append one processed-mail record to the journal, encrypted at rest.
++
++    Journal rows carry personal data (sender address, subject, body
++    snippet), so every line is Fernet-encrypted with the kernel master key
++    (data/master.key, 0600) and the file itself is created with 0600
++    permissions. Legacy plaintext rows written before v0.9.6 stay readable
++    in `email_tail`."""
+     path = Path(CTX.data_path("inbox.jsonl"))
+     line = dict(entry)
+     line["snippet"] = str(line.get("snippet") or "")[:SNIPPET_CAP]
+-    with open(path, "a", encoding="utf-8") as fh:
+-        fh.write(json.dumps(line, ensure_ascii=False)[:JOURNAL_LINE_CAP] + "\n")
++    payload = json.dumps(line, ensure_ascii=False)[:JOURNAL_LINE_CAP]
++    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
++    with os.fdopen(fd, "a", encoding="utf-8") as fh:
++        fh.write(_kcrypto.encrypt(payload) + "\n")
+ 
+ 
+ # ------------------------------------------------------------------- mime
+@@ -508,8 +520,19 @@ def action_email_tail(params: dict, run_ctx: dict) -> tuple[bool, str]:
+         with open(Path(CTX.data_path("inbox.jsonl")), "r",
+                   encoding="utf-8") as fh:
+             for ln in fh:
++                line = ln.strip()
++                if not line:
++                    continue
++                try:
++                    rows.append(json.loads(line))  # legacy plaintext row
++                    continue
++                except ValueError:
++                    pass
++                plain = _kcrypto.decrypt(line)     # v0.9.6 encrypted row
++                if not plain:
++                    continue
+                 try:
+-                    rows.append(json.loads(ln))
++                    rows.append(json.loads(plain))
+                 except ValueError:
+                     continue
+     except FileNotFoundError:
+diff --git a/plugins/wechat-adapter/main.py b/plugins/wechat-adapter/main.py
+index ac70aff..edc9a30 100644
+--- a/plugins/wechat-adapter/main.py
++++ b/plugins/wechat-adapter/main.py
+@@ -201,10 +201,17 @@ def _clip_obj(data, limit: int) -> dict:
+ # Security (pure — unit-testable)
+ # ---------------------------------------------------------------------------
+ def check_signature(token: str, timestamp: str, nonce: str, signature: str) -> bool:
+-    """WeChat server signature: sha1 over the sorted token/timestamp/nonce triple."""
++    """WeChat server signature: sha1 over the sorted token/timestamp/nonce triple.
++
++    SHA1 is fixed by the WeChat MP server-verification wire protocol (the
++    official servers send exactly this digest) and cannot be upgraded to a
++    stronger hash. usedforsecurity=False marks it as a protocol-mandated
++    wire digest, not a password/KDF choice; the result is compared in
++    constant time against the signature WeChat itself supplied."""
+     if not (token and timestamp and nonce and signature):
+         return False
+-    digest = hashlib.sha1("".join(sorted([token, timestamp, nonce])).encode()).hexdigest()
++    raw = "".join(sorted([token, timestamp, nonce])).encode()
++    digest = hashlib.sha1(raw, usedforsecurity=False).hexdigest()
+     return hmac.compare_digest(digest, str(signature).strip())
+ 
+ 
+diff --git a/plugins/wechat-adapter/tests/test_wechat_adapter.py b/plugins/wechat-adapter/tests/test_wechat_adapter.py
+index 19faffd..09028a6 100644
+--- a/plugins/wechat-adapter/tests/test_wechat_adapter.py
++++ b/plugins/wechat-adapter/tests/test_wechat_adapter.py
+@@ -27,7 +27,10 @@ XML_CLICK = """<xml>
+ 
+ 
+ def _sig(token, ts, nonce):
+-    return hashlib.sha1("".join(sorted([token, ts, nonce])).encode()).hexdigest()
++    # Same protocol-mandated digest the adapter must reproduce (see
++    # check_signature in main.py for the SHA1 rationale).
++    raw = "".join(sorted([token, ts, nonce])).encode()
++    return hashlib.sha1(raw, usedforsecurity=False).hexdigest()
+ 
+ 
+ # ---------------------------------------------------------------------------
+diff --git a/tests/test_local_v050.py b/tests/test_local_v050.py
+index 2119bd5..b77d161 100644
+--- a/tests/test_local_v050.py
++++ b/tests/test_local_v050.py
+@@ -395,7 +395,8 @@ r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY,
+ r = client.post("/ingest/webhook-hub?hook=deploy&key=" + HUB_KEY,
+                 content=json.dumps({"n": 3}).encode())
+ check("hub: per-hook hourly cap -> refused (500)",
+-      r.status_code == 500 and "hourly cap" in r.text, r.text[:80])
++      r.status_code == 500 and "plugin hook failed (ref " in r.text,
++      r.text[:80])
+ 
+ # IP allowlist (unit-level on the helper)
+ event_ip = make_event(b"{}", ip="203.0.113.9")

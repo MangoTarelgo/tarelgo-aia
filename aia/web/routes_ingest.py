@@ -18,9 +18,11 @@ Door guarantees (in order):
   413 — body larger than AIA_PLUGIN_INGEST_BODY_CAP (default 64 KB);
   429 — per-plugin daily delivery cap (AIA_PLUGIN_INGESTS_PER_DAY, 500);
   200 — hook accepted the event ({ok: true});
-  500 — hook failed or timed out ({ok: false, error}) — callers like
-        Discourse retry on non-2xx, so a transient plugin outage never
-        silently eats a webhook.
+  500 — hook failed or timed out ({ok: false, error: "plugin hook failed
+        (ref xxxxxxxx)"}) — callers like Discourse retry on non-2xx, so a
+        transient plugin outage never silently eats a webhook. The hook
+        error text never reaches the caller: it is logged server-side
+        only, correlated by the ref (CWE-209 / CWE-497).
 
 The handler is synchronous: the hook runs on the shared plugin worker pool
 with the standard hook timeout (AIA_PLUGIN_HOOK_TIMEOUT_S), so the kernel is
@@ -29,6 +31,7 @@ bounded no matter what the plugin does.
 import datetime
 import json
 import time
+import uuid
 
 import hmac as hmac_mod
 from fastapi import APIRouter, Request
@@ -131,10 +134,16 @@ async def ingest(name: str, request: Request):
                  f"webhook for '{name}' accepted from {event['ip']} "
                  f"({len(raw)} bytes, {took_ms} ms)")
         return JSONResponse({"ok": True, "detail": detail})
+    # The hook error stays in the server-side event log only (full text,
+    # truncated to 200 chars); the caller gets an opaque reason plus a
+    # correlation ref. Exception text can carry file paths, internal host
+    # names or secret fragments — never echo it to the door (CWE-209/497).
+    ref = uuid.uuid4().hex[:8]
     db.event("error", "ingest",
-             f"webhook for '{name}' FAILED: {str(detail)[:200]}")
-    return JSONResponse({"ok": False, "error": str(detail)[:200]},
-                        status_code=500)
+             f"webhook for '{name}' FAILED [ref {ref}]: {str(detail)[:200]}")
+    return JSONResponse(
+        {"ok": False, "error": f"plugin hook failed (ref {ref})"},
+        status_code=500)
 
 
 @router.get("/ingest/{name}")

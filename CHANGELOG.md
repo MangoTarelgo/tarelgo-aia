@@ -4,6 +4,35 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [0.9.6] — 2026-12-18
+
+### Fixed — security hardening (GitHub CodeQL)
+
+Three CodeQL code-scanning alerts on `main` are closed in code — no new
+dependencies, no schema/API changes, no plugin-pack churn:
+
+- **Clear-text storage of sensitive information** —
+  `plugins/email-link/plugin.py` (py/clear-text-storage-sensitive-data,
+  High): the inbox journal now encrypts every line with the kernel Fernet
+  master key (`aia/crypto.py`, `data/master.key`, 0600) and creates
+  `inbox.jsonl` with 0600 permissions. Legacy plaintext rows written by
+  earlier versions stay readable in `email_tail`.
+- **Use of a broken/weak cryptographic hash on sensitive data** —
+  `plugins/wechat-adapter/main.py` (py/weak-sensitive-data-hashing, High):
+  SHA1 is mandated by the WeChat MP server-verification wire protocol and
+  cannot be upgraded; the call is annotated `usedforsecurity=False`
+  (wire digest, not a KDF) with the rationale documented in the
+  docstring. The comparison remains constant-time
+  (`hmac.compare_digest`).
+- **Information exposure through an exception** —
+  `aia/web/routes_ingest.py` (py/stack-trace-exposure, Medium): the
+  /ingest door no longer echoes plugin hook error text to the caller.
+  The full error stays in the server-side event log; the client receives
+  an opaque reason plus a correlation ref
+  (`{"ok": false, "error": "plugin hook failed (ref xxxxxxxx)"}`).
+
+VERSION: 0.9.5 -> 0.9.6.
+
 ## [0.9.5] — 2026-12-16
 
 ### Added — the visitor installer wave

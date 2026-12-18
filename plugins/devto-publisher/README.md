@@ -5,6 +5,9 @@ Forem API with an `api-key`: markdown passes through untouched, tags
 capped at the platform's real limit of 4, canonical URLs for SEO, and
 honest draft-first defaults.
 
+![devto-publisher — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/devto-publisher.png)
+
+
 | | |
 |---|---|
 | Actions | `devto_post` |

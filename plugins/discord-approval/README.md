@@ -4,6 +4,9 @@ Brings the AIA approval queue (`wait_approval`) to a Discord channel and
 lets you resolve it from anywhere. Ships with the `discord_send` tree
 action.
 
+![discord-approval — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/discord-approval.png)
+
+
 - Transport: **plain REST polling** — one `GET /channels/{id}/messages`
   call every 10 s with an `after` cursor. No Gateway websocket, no
   interactions webhook, nothing to expose on your VPS.

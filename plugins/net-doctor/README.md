@@ -4,6 +4,9 @@ The eyes of the pride. Four actions that answer, on schedule or before an
 important tree: **is the network healthy, is DNS lying, are the LLM APIs
 reachable?** Designed for the weakest link of a small VPS — the network.
 
+![net-doctor — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/net-doctor.png)
+
+
 | Action | Answers | Run variable |
 |---|---|---|
 | `net_probe` | DNS resolves? TCP connects? TLS certificate valid, how many days left? | `{probe.results}` |

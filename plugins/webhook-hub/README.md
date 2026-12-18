@@ -6,6 +6,9 @@ The kernel door (`/ingest/webhook-hub?key=...`, shown on the Plugins
 page) already did the bearer auth, the 64 KB body cap and the daily cap;
 this plugin adds the integration logic in one admin-edited secret.
 
+![webhook-hub — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/webhook-hub.png)
+
+
 ## The hook definition (`hooks_json` secret)
 
 ```json

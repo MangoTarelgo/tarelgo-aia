@@ -3,6 +3,9 @@
 The free, **default-on** flight recorder of TarelGo AIA (Plugin API 2.0,
 Wave S2). It decides nothing and blocks nothing — it records.
 
+![security-audit — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/security-audit.png)
+
+
 ## What it does
 
 Subscribes to the kernel event bus and appends one JSON line per event to

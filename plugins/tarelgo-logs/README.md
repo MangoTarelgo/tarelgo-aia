@@ -4,6 +4,9 @@
 records EVERYTHING, not only what trees choose to write. One rotated
 JSONL stream holds both kinds of records:
 
+![tarelgo-logs — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/tarelgo-logs.png)
+
+
 - **explicit** — written by trees via `log_event` / `log_mark` (what you
   chose to remember), and
 - **captured** (v1.2) — written automatically by the kernel event bus

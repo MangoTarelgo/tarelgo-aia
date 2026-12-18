@@ -5,6 +5,9 @@ task/pride hooks as chat commands — and since v0.8.0 the pride's actual
 LEVERS (`/stop`, `/go`, `/squad`). Long polling (`getUpdates`,
 15 s hold) — no webhook, no public endpoint, no open ports.
 
+![telegram-link — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/telegram-link.png)
+
+
 ## Commands
 
 | Command | What happens |

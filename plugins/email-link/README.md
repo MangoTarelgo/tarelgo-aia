@@ -5,6 +5,9 @@ The transport trio is complete: Telegram (telegram-link), Discord
 Two jobs, nothing more: pending verdicts announced by mail and resolved by
 reply, plus a watcher that turns incoming mail into REAL reaction tasks.
 
+![email-link — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/email-link.png)
+
+
 ## Actions
 
 | Action | Params | Result |

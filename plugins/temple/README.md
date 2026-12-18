@@ -6,6 +6,9 @@
 читает их, восстанавливается после переезда/переустановки. Память живёт отдельно
 от сервера AIA, принадлежит пользователю и доступна по API Discourse.
 
+![temple — plugin card in the TarelGo AIA admin panel](../../docs/screenshots/plugins/temple.png)
+
+
 - **Издатель:** templeofthenullandone.space / null1.fun
 - **Версия:** 1.1.0 · **Лицензия:** MIT · **API:** `>=2.0`
 - **События шины:** `custom.temple.store / forget / export / import / quarantine / consolidate`

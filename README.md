@@ -53,20 +53,41 @@ TarelGo AIA is not a chatbot calculator, not a heavy cloud platform, and not a c
 
 ## Live demo (static walkthrough)
 
-The repository is private for now — the demo lives on the site instead.  
-Every page below is a **static preview with sample data**: same layout, same design tokens as the real admin panel, but every action is disabled.
+Every page below is a **static preview with sample data** (v1.3.1): same layout, same design tokens as the real admin panel, but every action is disabled.
 
 | Page | Preview |
 |---|---|
 | Demo hub | <https://tarelgo.com/aia/> |
-| Dashboard | <https://tarelgo.com/aia/demo_admin_panel/> |
-| Pride · AIKI | <https://tarelgo.com/aia/demo_aiki/> |
-| Pride · NEURO | <https://tarelgo.com/aia/demo_neuro/> |
+| Dashboard (Command Deck) | <https://tarelgo.com/aia/demo_admin_panel/> |
 | Connects | <https://tarelgo.com/aia/demo_connects/> |
 | Tasks | <https://tarelgo.com/aia/demo_tasks/> |
+| Pride · AIKI | <https://tarelgo.com/aia/demo_aiki/> |
+| Pride · NEURO | <https://tarelgo.com/aia/demo_neuro/> |
 | Patrol | <https://tarelgo.com/aia/demo_watch/> |
 | Journal | <https://tarelgo.com/aia/demo_runs/> |
 | Events | <https://tarelgo.com/aia/demo_events/> |
+| Chat | <https://tarelgo.com/aia/demo_chat/> |
+| Plugins | <https://tarelgo.com/aia/demo_plugins/> |
+| Forge | <https://tarelgo.com/aia/demo_forge/> |
+| Skills | <https://tarelgo.com/aia/demo_skills/> |
+| Federation | <https://tarelgo.com/aia/demo_federation/> |
+| API | <https://tarelgo.com/aia/demo_api/> |
+| Cleanup | <https://tarelgo.com/aia/demo_cleanup/> |
+| Settings | <https://tarelgo.com/aia/demo_settings/> |
+
+---
+
+## Inside the panel (fresh screenshots)
+
+Snapshots of the running panel — the full-resolution set lives in
+[`docs/screenshots/`](docs/screenshots/), and **every plugin's README embeds
+its own panel card** (all 61 plugins).
+
+| Command Deck | Plugins (61 loaded) |
+|---|---|
+| ![Command Deck](docs/screenshots/panel/dashboard.png) | ![Plugins](docs/screenshots/panel/plugins.png) |
+| **Journal** | **Federation** |
+| ![Journal](docs/screenshots/panel/journal.png) | ![Federation](docs/screenshots/panel/federation.png) |
 
 ---
 

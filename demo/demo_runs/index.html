@@ -1,80 +1,112 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
-  <title>Journal · TarelGo AIA demo</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../assets/style.css">
-</head>
-<body>
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Journal · TarelGo AIA demo</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&amp;family=Share+Tech+Mono&amp;display=swap" rel="stylesheet"/>
+<link href="../assets/style.css" rel="stylesheet"/>
+
+
+<style>                      .htmx-indicator{opacity:0}                      .htmx-request .htmx-indicator{opacity:1; transition: opacity 200ms ease-in;}                      .htmx-request.htmx-indicator{opacity:1; transition: opacity 200ms ease-in;}                    </style></head>
+<body data-tips="on">
 <div class="layout demo">
-  <aside class="sidebar">
-    <div class="brand">
-      <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
-      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
-    </div>
-    <nav>
-<a href="../demo_admin_panel/" class="">Dashboard</a>
-<a href="../demo_aiki/" class="">Registry</a>
-<a href="../demo_connects/" class="">Connects</a>
-<a href="../demo_tasks/" class="">Templates</a>
-<a href="../demo_watch/" class="">Watch</a>
-<a href="../demo_runs/" class="on">Journal</a>
-<a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
-<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
-<a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
-<a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
-    </nav>
-    <form class="logout">
-      <button class="btn ghost w100" disabled title="Disabled in the static demo">Log out</button>
-    </form>
-  </aside>
-  <main>
-    <div class="topbar">
-      <div class="crumbs mono">journal</div>
-      <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
-    </div>
-    <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
-    
+<aside class="sidebar">
+<a class="brand" href="../demo_admin_panel/" title="TarelGo AIA — open Dashboard">
+<img alt="TarelGo AIA" class="brand-ico" height="32" src="../assets/mark-32.png" width="32"/>
+<span class="brand-text">
+<span class="brand-name grad-text">TarelGo <span>AIA</span></span>
+<span class="brand-sub mono" data-epoch="1797634151" id="srv-clock" title="Server clock (UTC) — every log, journal and run timestamp is written with it">v1.3.1 · <span class="demo-pill">DEMO</span></span>
+</span>
+</a>
+<nav>
+<a class="" href="../demo_connects/"><span aria-hidden="true" class="nav-ico">Co</span><span class="nav-txt">Connects</span></a>
+<a class="" href="../demo_tasks/"><span aria-hidden="true" class="nav-ico">Ta</span><span class="nav-txt">Tasks</span></a>
+<a class="" href="../demo_aiki/"><span aria-hidden="true" class="nav-ico">Pr</span><span class="nav-txt">Pride</span></a>
+<a class="" href="../demo_watch/"><span aria-hidden="true" class="nav-ico">Pa</span><span class="nav-txt">Patrol</span></a>
+<a class="on" href="../demo_runs/"><span aria-hidden="true" class="nav-ico">Jo</span><span class="nav-txt">Journal</span></a>
+<a class="" href="../demo_events/"><span aria-hidden="true" class="nav-ico">Ev</span><span class="nav-txt">Events</span> <span class="bell mono">365</span></a>
+<a class="" href="../demo_chat/"><span aria-hidden="true" class="nav-ico">Ch</span><span class="nav-txt">Chat</span></a>
+<a class="" href="../demo_plugins/"><span aria-hidden="true" class="nav-ico">Pl</span><span class="nav-txt">Plugins</span></a>
+<a class="" href="../demo_forge/"><span aria-hidden="true" class="nav-ico">Fo</span><span class="nav-txt">Forge</span></a>
+<a class="" href="../demo_skills/"><span aria-hidden="true" class="nav-ico">Sk</span><span class="nav-txt">Skills</span></a>
+<a class="" href="../demo_federation/"><span aria-hidden="true" class="nav-ico">Fe</span><span class="nav-txt">Federation</span></a>
+<a class="" href="../demo_api/"><span aria-hidden="true" class="nav-ico">Oa</span><span class="nav-txt">API</span></a>
+<a class="" href="../demo_cleanup/"><span aria-hidden="true" class="nav-ico">Cl</span><span class="nav-txt">Cleanup</span></a>
+<a class="" href="../demo_settings/"><span aria-hidden="true" class="nav-ico">Se</span><span class="nav-txt">Settings</span></a>
+<a class="" href="../demo_admin_panel/"><span aria-hidden="true" class="nav-ico">Da</span><span class="nav-txt">Dashboard</span></a>
+</nav>
+<form class="logout">
+<input disabled="True" name="_csrf" title="Disabled in the static demo" type="hidden" value=""/>
+<button class="btn ghost w100" disabled="True" title="Disabled in the static demo">Log out</button>
+</form>
+</aside>
+<main>
+<div class="topbar">
+<div class="crumbs mono">journal</div>
+<form class="killform">
+<input disabled="True" name="_csrf" title="Disabled in the static demo" type="hidden" value=""/>
+<button class="btn danger" disabled="True" title="Emergency stop: the scheduler and every run stop immediately. To pause ONE team instead, use the Squad control on the Patrol page">STOP ALL</button>
+</form>
+</div><div class="demo-banner"><b>Static demo</b> — sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
 <div class="card">
-  <h2>Journal — every action on record</h2>
-  <div class="row-form filters">
-    <select disabled><option>All agents</option></select>
-    <select disabled><option>Any status</option></select>
-    <select disabled><option>Any mode</option></select>
-    <button class="btn ghost tiny" disabled title="Disabled in the static demo">Filter</button>
-  </div>
-  <table>
-    <thead><tr><th>#</th><th>When</th><th>Agent</th><th>Task</th><th>Mode</th><th>Status</th><th>Tokens</th><th>Duration</th><th></th></tr></thead>
-    <tbody>
-      <tr><td class="mono">21</td><td class="mono small">2026-12-02 08:31:07</td><td>Aiki-Alpha</td><td class="small">Morning visit</td><td class="mono">run</td><td><span class="badge green">ok</span></td><td class="mono">0</td><td class="mono">12 ms</td><td><details><summary class="mono small">trace</summary><pre class="mono small">visit_read → ok (11 ms)
-XOR: picked http_call (1 of 2) → ok (1 ms)</pre></details></td></tr>
-      <tr><td class="mono">20</td><td class="mono small">2026-12-02 08:29:44</td><td>Aiki-Alpha</td><td class="small">Morning visit</td><td class="mono">dry</td><td><span class="badge blue">dry</span></td><td class="mono">0</td><td class="mono">8 ms</td><td><span class="mono small muted">trace</span></td></tr>
-      <tr><td class="mono">19</td><td class="mono small">2026-12-01 19:20:11</td><td>Aiki-Bravo</td><td class="small">Evening monitoring</td><td class="mono">run</td><td><span class="badge green">ok</span></td><td class="mono">0</td><td class="mono">640 ms</td><td><details><summary class="mono small">trace</summary><pre class="mono small">visit_read → ok (612 ms)
-notify_admin → ok (28 ms)</pre></details></td></tr>
-      <tr><td class="mono">18</td><td class="mono small">2026-12-01 19:18:02</td><td>Aiki-Bravo</td><td class="small">Evening monitoring</td><td class="mono">dry</td><td><span class="badge blue">dry</span></td><td class="mono">0</td><td class="mono">7 ms</td><td><span class="mono small muted">trace</span></td></tr>
-      <tr><td class="mono">17</td><td class="mono small">2026-12-01 09:07:32</td><td>Aiki-Gamma</td><td class="small">Morning visit</td><td class="mono">run</td><td><span class="badge red">fail</span></td><td class="mono">0</td><td class="mono">210 ms</td><td><details><summary class="mono small">trace</summary><pre class="mono small">visit_read → fail (210 ms)
-error: connect timeout after 3 retries
-→ fail streak 3/3 — agent quarantined</pre></details></td></tr>
-      <tr><td class="mono">16</td><td class="mono small">2026-12-01 08:33:05</td><td>Aiki-Delta</td><td class="small">Morning digest</td><td class="mono">run</td><td><span class="badge green">ok</span></td><td class="mono">512</td><td class="mono">1 240 ms</td><td><details><summary class="mono small">trace</summary><pre class="mono small">visit_read → ok (180 ms)
-generate_text (OR-chain):
-  gemini → 429, skipped
-  groq   → 429, skipped
-  openrouter :free → ok (512 tok)
-http_call → publish → ok (42 ms)</pre></details></td></tr>
-      <tr><td class="mono">15</td><td class="mono small">2026-12-01 08:30:10</td><td>Aiki-Delta</td><td class="small">Morning digest</td><td class="mono">dry</td><td><span class="badge blue">dry</span></td><td class="mono">0</td><td class="mono">9 ms</td><td><span class="mono small muted">trace</span></td></tr>
-    </tbody>
-  </table>
+<h2>Journal — every action on record</h2>
+<p class="muted small">The newest runs come first by default; click any column header to re-sort.</p>
+<form class="row-form filters">
+<select disabled="True" name="agent" title="Disabled in the static demo"><option value="">All agents</option>
+<option value="3">AIA Prime</option><option value="1">Aiki-Alpha</option><option value="2">Aiki-Bravo</option><option value="4">Neuro Scribe</option></select>
+<select disabled="True" name="status" title="Disabled in the static demo"><option value="">Any status</option>
+<option value="ok">ok</option>
+<option value="fail">fail</option>
+<option value="waiting">waiting (HITL)</option></select>
+<select disabled="True" name="mode" title="Disabled in the static demo"><option value="">Any mode</option>
+<option value="run">run</option>
+<option value="dry">dry</option></select>
+<button class="btn ghost" disabled="True" title="Disabled in the static demo">Filter</button>
+</form>
+<table>
+<thead><tr>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by #">#</a></th>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by When">When <span class="dir mono">▼</span></a></th>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by Agent">Agent</a></th>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by Task">Task</a></th>
+<th>Mode</th>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by Status">Status</a></th>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by Tokens">Tokens</a></th>
+<th><a class="th-sort" href="../demo_runs/" title="Sort by Duration">Duration</a></th>
+<th></th>
+</tr></thead>
+<tbody>
+<tr>
+<td class="mono">6</td>
+<td class="mono small">2026-12-18 22:42:20</td>
+<td>Aiki-Bravo</td>
+<td class="small">Evening monitoring</td>
+<td class="mono">run</td>
+<td><span class="badge green">ok</span></td>
+<td class="mono">0</td>
+<td class="mono">8 ms</td>
+<td><a class="mono small" href="#" title="Detail page — not part of the static demo">trace</a></td>
+</tr>
+<tr>
+<td class="mono">5</td>
+<td class="mono small">2026-12-18 22:42:20</td>
+<td>Aiki-Alpha</td>
+<td class="small">Morning visit</td>
+<td class="mono">run</td>
+<td><span class="badge green">ok</span></td>
+<td class="mono">0</td>
+<td class="mono">327 ms</td>
+<td><a class="mono small" href="#" title="Detail page — not part of the static demo">trace</a></td>
+</tr>
+</tbody>
+</table>
+</div>
+<footer class="footer">
+<span>Powered by <a href="https://tarelgo.com" rel="noopener" target="_blank">TarelGo</a></span>
+<span class="mono">tarelgo.com · v1.3.1</span>
+</footer>
+</main>
 </div>
 
-    <footer class="footer">
-      <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
-      <span class="mono">tarelgo.com · v0.2.0</span>
-    </footer>
-  </main>
-</div>
-</body>
-</html>
+</body></html>

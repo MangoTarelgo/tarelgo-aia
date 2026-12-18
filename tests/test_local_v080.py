@@ -468,6 +468,7 @@ check("chat levers leave a clean state behind",
 print("regression: the v0.7.2 suite against this build")
 env = dict(os.environ)
 env["AIA_DATA_DIR"] = "/tmp/aia-v080-regress"
+shutil.rmtree("/tmp/aia-v080-regress", ignore_errors=True)
 r = subprocess.run([sys.executable, str(REPO / "tests" / "test_local_v072.py")],
                    capture_output=True, text=True, env=env, cwd=str(REPO),
                    timeout=900)

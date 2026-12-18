@@ -709,6 +709,7 @@ check("leads: a failed topic fetch is a loud refusal (key scrubbed)",
 print("regression: the v0.9.0 suite against this build")
 env = dict(os.environ)
 env["AIA_DATA_DIR"] = "/tmp/aia-v091-regress"
+shutil.rmtree("/tmp/aia-v091-regress", ignore_errors=True)
 r = subprocess.run([sys.executable, str(REPO / "tests" / "test_local_v090.py")],
                    capture_output=True, text=True, env=env, cwd=str(REPO),
                    timeout=900)

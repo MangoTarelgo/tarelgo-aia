@@ -176,7 +176,12 @@ DIRTY="$(git -C "$AIA_DIR" status --porcelain -- . ':(exclude)backups' ':(exclud
 if [ -n "$DIRTY" ]; then
   if [ "$FORCE_DIRTY" -eq 1 ]; then
     warn "dirty tree — stashing local changes (deploy-my auto-stash)"
-    run git -C "$AIA_DIR" stash push -u -m "deploy-my auto-stash $(date +%Y%m%d-%H%M%S)"
+    # Same pathspec as the dirty check above: backups/ and data/ are RUNTIME
+    # directories (deploy tarballs, the live SQLite DB). They are untracked
+    # by design — a bare `stash push -u` would swallow them into the stash
+    # and the node would boot with an empty data dir after --force.
+    run git -C "$AIA_DIR" stash push -u -m "deploy-my auto-stash $(date +%Y%m%d-%H%M%S)" \
+        -- . ':(exclude)backups' ':(exclude)data'
   else
     printf '%s\n' "$DIRTY" | head -n 5 | sed 's/^/[deploy]   dirty: /'
     die "the git tree has local changes — commit them, or re-run with --force (the dirt gets stashed)"

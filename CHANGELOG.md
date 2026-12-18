@@ -4,6 +4,52 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.1] — 2026-12-19
+
+### Fixed — the push-prep wave (found by the full-suite run + live plugin drill)
+
+- **The Command Deck is back.** The v1.0.0 deck markup never made it into the
+  repo: `dashboard.html` shipped the old v0.4.2 stats grid while
+  `routes_ops.py` carried the whole deck backend (tier-1 context, the
+  `/partials/dash/<section>` lazy door and the full CSS). The template now
+  renders the real COMMAND DECK: the deck-head flags (PRIDE ON/STOPPED, SCHED,
+  PLUGINS, SQUADS PAUSED), the tier-1 tiles (PRIDE, AIKI HUNTERS, NEURO BRAINS,
+  RUNS · 24H with the ok-rate bar, HITL QUEUE with `tile-alert`, TOKENS · 7D)
+  and six lazy HTMX tiles (ORDER TO AIA, RECENT RUNS, PLUGIN FLEET,
+  NEXT WINDOWS, EVENT BELL, SYSTEM READOUT). `test_local_v100` ALL GREEN.
+- **`aia/identity.py` lost its v1.1.0 public API in the 1.2.0 merge** —
+  `is_uuid()` and `obj_hash()` are restored and `canonical_json()` again uses
+  `surrogatepass` (byte-identical for every well-formed string; unpaired
+  surrogates stay stable instead of raising). The R1 acceptance suite runs again.
+- **`deploy-my.sh --force` could eat runtime data.** `git stash push -u` had no
+  pathspec, so untracked `backups/` and even `data/` (the live SQLite DB) were
+  swallowed into the auto-stash and never popped — the node would boot with an
+  empty data dir. The stash now uses the same exclusions the dirty check uses.
+  Also `deploy-my.sh` / `install.sh` are executable again (644 -> 755): after
+  unpacking the archive `./install.sh` works.
+- **PLUGINS.md catalog drift.** Rows added for `diagnostics-station` and
+  `temple` (61 rows == 61 manifests); the stale "available in 2.0" wording of
+  the `tarelgo-hub` / `ways-pro` rows refreshed; README counts 59 -> 61.
+- **Era-chain regression harnesses.** The whitelists of v061/v071/v072/v092/
+  v093 now recognize the Plugin-API 2.2 pin and the manifest-count pins, and
+  each harness wipes its stale `/tmp/aia-vXXX-regress` dir before the
+  subprocess run (the era results stop flip-flopping).
+- **Test maintenance.** `test_federation_110` gained an explicit era gate
+  (sections B..J are the v1.1.0 record; the era-independent core — ID model +
+  canonical hashing — runs on every build). `test_local_v042` drives the
+  v0.8.0 conversation guard off through its own documented parameter
+  (`pride_cooldown_min=0`) so the v0.4.2 propose/dedup flows are observable
+  again. `test_local_v044` reads a 6-line tail (tarelgo-logs v1.2 bus capture
+  interleaves kernel events into the stream). v094 got the
+  "Deploy on a VPS — one line" README section it always asserted.
+
+Full validation on this build: **32/32 test suites PASS** (14 outright + 18
+era suites passing on their pins with all internal regression harnesses green),
+**61/61 bundled plugins live-drilled** (enable -> real dispatch through the
+kernel hook chain, 0 crashes, 0 enable failures), security fleet **10/10**
+(`sec_regress` against the live chains), federation join/heartbeat/leave and
+Ways OAuth 2.1 + PKCE demos green.
+
 ## [1.3.0] — 2026-12-19
 
 ### Added — Ways Hub: external participants (tgw_) are ON

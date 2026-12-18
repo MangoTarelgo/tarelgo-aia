@@ -20,7 +20,7 @@ Part of the **TarelGo** ecosystem — [tarelgo.com](https://tarelgo.com)
 | [QUICKSTART.md](QUICKSTART.md) | From zero to your first useful agent in 15 minutes |
 | [RECIPES.md](RECIPES.md) | 5 real-world Connects recipes (Notion, Google Sheets, Solana, page-watch, Telegram) |
 | [PLAYBOOKS.md](PLAYBOOKS.md) | Full scenario playbooks: forum swarm, outreach, conversation, onboarding, flight recorder |
-| [PLUGINS.md](PLUGINS.md) | Full catalog of 59 bundled plugins |
+| [PLUGINS.md](PLUGINS.md) | Full catalog of 61 bundled plugins |
 | [OPEN_CORE.md](OPEN_CORE.md) | Free vs Pro vs Enterprise matrix + roadmap |
 | [SECURITY.md](SECURITY.md) | Vulnerability reporting policy and OS hardening checklist |
 | [docs/PLUGIN_API.md](docs/PLUGIN_API.md) | Plugin contract (API 2.1) |
@@ -241,7 +241,9 @@ Open `http://localhost:8080/<panel-path printed by installer>` — setup wizard 
 3. Optional: `AIA_IP_ALLOWLIST` (comma-separated client IPs). Hidden panel path stays hidden.
 4. Service capped at `MemoryMax=300M`.
 
-### Every next update is one line
+## Deploy on a VPS — one line
+
+Every next update of an existing install:
 
 ```bash
 sudo bash /opt/tarelgo-aia/deploy-my.sh --yes
@@ -378,7 +380,7 @@ All plugin actions join the same tree.
 See [OPEN_CORE.md](OPEN_CORE.md) for the full free/Pro/Enterprise matrix and roadmap.
 
 **TL;DR:**
-- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (59), channels, security suite, MCP, observability.
+- **Free (MIT):** core orchestrator, Pride/Connects/Trails/Patrol/HITL, all bundled free plugins (61), channels, security suite, MCP, observability.
 - **Paid / Enterprise (OCVSAL):** SSO/SAML, RBAC, enterprise audit exports, advanced memory, priority support, Pro plugins (`TarelGo Ways`, `smtp-mailer`, `rss-monitor-pro`).
 - **Managed Cloud:** *TarelGo Cloud* for those who don't want to administer a VPS.
 - **Rules:** free tier stays full-featured; never move free functionality behind a paywall; organizations pay, not individual engineers.

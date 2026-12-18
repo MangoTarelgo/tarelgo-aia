@@ -584,7 +584,9 @@ for line in proc.stdout.splitlines():
     if line.startswith("  - "):
         v060_failed.append(line[4:].strip())
 ERA_PINS = {"config: VERSION is 0.6.0",
-            "discover: 17 bundled manifests found"}
+            "config: Plugin API is 2.0",
+            "discover: 17 bundled manifests found",
+            "refuse: api >=2.1 on a 2.0 kernel"}
 check("regression: v0.6.0 suite fails ONLY on its two era-pin checks",
       proc.returncode == 1 and set(v060_failed) == ERA_PINS,
       f"rc={proc.returncode} failed={v060_failed}")

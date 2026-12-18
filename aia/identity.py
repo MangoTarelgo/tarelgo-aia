@@ -82,6 +82,16 @@ def is_valid_id(value: str, prefix: str) -> bool:
     return len(tail) == 8 and all(c in BASE32 for c in tail)
 
 
+def is_uuid(value: str) -> bool:
+    """True when the value parses as a UUID (any RFC-4122 form). The v1.1.0
+    R1 acceptance suite pins the instance_id shape with it."""
+    try:
+        uuid.UUID(str(value))
+        return True
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
 def instance_id_hash(instance_id: str) -> str:
     """base64url(SHA-256(ASCII(UUID))) — the hub compares these, never raw UUIDs."""
     d = hashlib.sha256(instance_id.encode("ascii")).digest()
@@ -89,9 +99,18 @@ def instance_id_hash(instance_id: str) -> str:
 
 
 def canonical_json(obj) -> bytes:
-    """Canonical JSON per the TGF spec: sorted keys, no whitespace, UTF-8."""
+    """Canonical JSON per the TGF spec: sorted keys, no whitespace, UTF-8.
+    Total and deterministic: ``surrogatepass`` keeps even unpaired surrogates
+    stable instead of raising mid-encode (bytes are identical for every
+    well-formed string — only the pathological ones stop crashing)."""
     return json.dumps(obj, sort_keys=True, separators=(",", ":"),
-                      ensure_ascii=False).encode("utf-8")
+                      ensure_ascii=False).encode("utf-8", "surrogatepass")
+
+
+def obj_hash(obj) -> str:
+    """base64url(SHA-256(canonical_json(obj))) — the certificate_hash shape."""
+    return base64.urlsafe_b64encode(
+        hashlib.sha256(canonical_json(obj)).digest()).decode("ascii").rstrip("=")
 
 
 def fingerprint(pubkey_der: bytes) -> str:

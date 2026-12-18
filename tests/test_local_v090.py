@@ -563,6 +563,7 @@ check("medium: the 100-char title cap refuses before any call",
 print("regression: the v0.8.0 suite against this build")
 env = dict(os.environ)
 env["AIA_DATA_DIR"] = "/tmp/aia-v090-regress"
+shutil.rmtree("/tmp/aia-v090-regress", ignore_errors=True)
 r = subprocess.run([sys.executable, str(REPO / "tests" / "test_local_v080.py")],
                    capture_output=True, text=True, env=env, cwd=str(REPO),
                    timeout=900)

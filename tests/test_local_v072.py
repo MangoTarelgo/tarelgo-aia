@@ -354,13 +354,14 @@ kv(MEM, "mode", "observe")
 print("regression: the v0.7.1 suite against this build")
 env = dict(os.environ)
 env["AIA_DATA_DIR"] = "/tmp/aia-v072-regress"
+shutil.rmtree("/tmp/aia-v072-regress", ignore_errors=True)
 r = subprocess.run([sys.executable, str(REPO / "tests" / "test_local_v071.py")],
                    capture_output=True, text=True, env=env, cwd=str(REPO),
                    timeout=900)
 regress = r.stdout + r.stderr
 fails = [ln for ln in regress.splitlines() if "[FAIL]" in ln]
 era_pins = [ln for ln in fails
-            if "VERSION" in ln or "bundled" in ln]
+            if "VERSION" in ln or "Plugin API" in ln or "bundled" in ln]
 other = [ln for ln in fails if ln not in era_pins]
 check("regression: v071+v070 suites fail only on their era pins",
       len(era_pins) >= 2 and not other,

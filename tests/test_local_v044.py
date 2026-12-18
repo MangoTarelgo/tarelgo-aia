@@ -412,12 +412,15 @@ check("logs: stats top tags ordered",
 # so the tail reads the events this suite just wrote) ---
 chain_tree = {"op": "THEN", "items": [
     {"act": "log_mark", "params": {"message": "chain: {text}"}},
-    {"act": "log_tail", "params": {"n": 1}},
+    {"act": "log_tail", "params": {"n": 6}},
 ]}
 ictx = fresh_ctx(llm="nightly patrol finished green")
 status, ok, trace, state = tree.execute(chain_tree, ictx, actions.run_action)
 check("tree: mark -> tail chain runs green",
       status == "done" and ok, json.dumps(trace)[:160])
+# n was 1 in the v0.4.4 era; since tarelgo-logs v1.2 the kernel bus capture
+# interleaves its own events into the same stream (the log_tail call itself
+# is captured), so the marked line may no longer be the very last one.
 check("tree: {text} interpolation reached the log line",
       "nightly patrol finished green" in (ictx["vars"]["logs"]["text"]),
       ictx["vars"]["logs"]["text"][:90])

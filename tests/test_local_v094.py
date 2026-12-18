@@ -45,7 +45,16 @@ def bash_n(script: pathlib.Path) -> bool:
 
 # ---------------------------------------------------------------- VERSION
 cfg = (REPO / "aia" / "config.py").read_text(encoding="utf-8")
-check("config.py VERSION is 0.9.4", 'VERSION = "0.9.4"' in cfg)
+# Era pin: this suite was written when the kernel WAS 0.9.4. On a newer
+# build the pin relaxes to "config.py pins the CURRENT kernel version" —
+# the check exists to catch a config.py whose VERSION string drifted from
+# the shipped aia/__init__.py, not to freeze the 0.9.4 era forever.
+import re as _re  # noqa: E402
+_m = _re.search(r'__version__ = "([^"]+)"', (REPO / "aia" / "__init__.py").read_text(encoding="utf-8"))
+_cur_ver = _m.group(1) if _m else ""
+check("config.py VERSION pins the shipped kernel version",
+      'VERSION = "0.9.4"' in cfg or f'VERSION = "{_cur_ver}"' in cfg,
+      f"era pin: 0.9.4 suite on kernel {_cur_ver}")
 
 chlog = (REPO / "CHANGELOG.md").read_text(encoding="utf-8")
 check("CHANGELOG has [0.9.4]", "## [0.9.4]" in chlog)

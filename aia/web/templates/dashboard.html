@@ -2,11 +2,97 @@
 {% set nav = 'dash' %}
 {% block crumbs %}dashboard{% endblock %}
 {% block body %}
-<div class="grid4">
-  <div class="card stat"><div class="k mono">{{ counts.aiki }}</div><div class="l">AIKI active</div></div>
-  <div class="card stat"><div class="k mono">{{ counts.neuro }}</div><div class="l">NEURO active</div></div>
-  <div class="card stat"><div class="k mono">{{ ok24 }}<span class="muted">/{{ fail24 }}</span></div><div class="l">runs 24h ok/fail</div></div>
-  <div class="card stat"><div class="k mono">{{ tokens7 }}</div><div class="l">tokens 7d</div></div>
+{# TarelGo AIA v1.0.0 — THE COMMAND DECK.
+   Tier 1 (pride, fleet, 24h results, HITL queue, 7d token spend) renders
+   inline from the context the dashboard route computed; everything below
+   the fold is a lazy HTMX tile that fills itself when scrolled into view
+   (GET {{ panel }}/partials/dash/<section> — the hardcoded whitelist in
+   routes_ops._DASH_SECTIONS, 404 for anything else). The mandatory TGF
+   §11.1 Federation Membership block sits under the deck. #}
+<div class="deck-head">
+  <h1 class="grad-text">COMMAND DECK</h1>
+  <div class="deck-flags" aria-label="kernel flags">
+    <span class="chip-flag {{ 'ok' if kill else 'off' }}" title="Kill switch state — STOP ALL in the topbar engages it">{{ 'STOPPED' if kill else 'PRIDE ON' }}</span>
+    <span class="chip-flag {{ 'ok' if scheduler_on else 'off' }}" title="The grazing scheduler (AIA_SCHEDULER)">{{ 'SCHED ON' if scheduler_on else 'SCHED OFF' }}</span>
+    <span class="chip-flag {{ 'ok' if plugins_on else 'off' }}" title="The plugin system (AIA_PLUGINS)">{{ 'PLUGINS ON' if plugins_on else 'PLUGINS OFF' }}</span>
+    <span class="chip-flag {{ 'warn' if squads_paused else 'ok' }}" title="Squads paused on the Patrol page">SQUADS PAUSED: {{ squads_paused }}</span>
+  </div>
+</div>
+
+<div class="deck">
+  <div class="tile" title="The pride: one master AIA herds the AIKI hunters and NEURO brains">
+    <div class="t-top"><span class="t-l">PRIDE</span>
+      <span class="led {{ 'stop' if kill else 'on' }}" aria-hidden="true"></span></div>
+    <div class="t-k mono">{{ counts.aia }}</div>
+    <div class="t-sub muted">master AIA · the herd follows</div>
+  </div>
+  <a class="tile" href="{{ panel }}/registry" title="AIKI hunters — the action agents">
+    <div class="t-top"><span class="t-l">AIKI HUNTERS</span></div>
+    <div class="t-k mono">{{ counts.aiki }}</div>
+    <div class="t-sub muted">active hunters</div>
+  </a>
+  <a class="tile" href="{{ panel }}/registry" title="NEURO brains — the reasoning agents">
+    <div class="t-top"><span class="t-l">NEURO BRAINS</span></div>
+    <div class="t-k mono">{{ counts.neuro }}</div>
+    <div class="t-sub muted">active brains</div>
+  </a>
+  <div class="tile" title="Run results over the last 24 hours">
+    <div class="t-top"><span class="t-l">RUNS · 24H</span></div>
+    <div class="t-k mono">{{ ok24 }}<span class="t-dim">/{{ fail24 }}</span></div>
+    <div class="t-bar" aria-hidden="true"><span style="width: {{ ok_rate }}%"></span></div>
+    <div class="t-sub muted">ok/fail of {{ total24 }} · {{ ok_rate }}% ok</div>
+  </div>
+
+  <div class="tile {{ 'tile-alert' if (approvals_pending or waiting_runs) else '' }}"
+       title="Human-in-the-loop: approvals waiting for the owner + runs parked in waiting">
+    <div class="t-top"><span class="t-l">HITL QUEUE</span></div>
+    <div class="t-k mono">{{ approvals_pending }}</div>
+    <div class="t-sub {{ 'muted' if not (approvals_pending or waiting_runs) else '' }}">{{ approvals_pending }} approval(s) · {{ waiting_runs }} waiting</div>
+  </div>
+  <div class="tile" title="Token spend over the rolling 7 days">
+    <div class="t-top"><span class="t-l">TOKENS · 7D</span></div>
+    <div class="t-k mono">{{ tokens_h }}</div>
+    <div class="t-sub muted">{{ tokens7 }} tokens · rolling 7d</div>
+  </div>
+  <div class="tile t2" id="tile-events">
+    <div class="t-top"><span class="t-l">EVENT BELL</span></div>
+    <div class="tile-body" hx-get="{{ panel }}/partials/dash/events" hx-trigger="revealed" hx-swap="innerHTML">
+      <div class="hx-spin" role="status" aria-label="loading events"></div>
+    </div>
+  </div>
+
+  <div class="tile t2" id="tile-orders">
+    <div class="t-top"><span class="t-l">ORDER TO AIA</span></div>
+    <div class="tile-body" hx-get="{{ panel }}/partials/dash/orders" hx-trigger="revealed" hx-swap="innerHTML">
+      <div class="hx-spin" role="status" aria-label="loading orders"></div>
+    </div>
+  </div>
+  <div class="tile t2" id="tile-runs">
+    <div class="t-top"><span class="t-l">RECENT RUNS</span></div>
+    <div class="tile-body" hx-get="{{ panel }}/partials/dash/runs" hx-trigger="revealed" hx-swap="innerHTML">
+      <div class="hx-spin" role="status" aria-label="loading runs"></div>
+    </div>
+  </div>
+
+  <div class="tile t2" id="tile-plugins">
+    <div class="t-top"><span class="t-l">PLUGIN FLEET</span></div>
+    <div class="tile-body" hx-get="{{ panel }}/partials/dash/plugins" hx-trigger="revealed" hx-swap="innerHTML">
+      <div class="hx-spin" role="status" aria-label="loading plugins"></div>
+    </div>
+  </div>
+  <div class="tile t2" id="tile-schedule">
+    <div class="t-top"><span class="t-l">NEXT WINDOWS</span></div>
+    <div class="tile-body" hx-get="{{ panel }}/partials/dash/schedule" hx-trigger="revealed" hx-swap="innerHTML">
+      <div class="hx-spin" role="status" aria-label="loading schedule"></div>
+    </div>
+  </div>
+
+  <div class="tile t4" id="tile-system">
+    <div class="t-top"><span class="t-l">SYSTEM READOUT</span></div>
+    <div class="tile-body" hx-get="{{ panel }}/partials/dash/system" hx-trigger="revealed" hx-swap="innerHTML">
+      <div class="hx-spin" role="status" aria-label="loading system readout"></div>
+    </div>
+  </div>
 </div>
 
 {# TGF v2.5 §11.1 — Federation Membership: the mandatory dashboard block.
@@ -64,53 +150,5 @@
     <p class="muted small" title="TGF §1 mode table: off = IDs generated, the federation core is not in use">Federation is off — set <span class="mono">TARELGO_FEDERATION_MODE=preview</span> (data only) or <span class="mono">core</span> (TarelGo Hub network) in .env.</p>
     {% endif %}
   {% endif %}
-</div>
-
-<div class="card">
-  <h2>Order to AIA</h2>
-  <p class="muted small">Give the master AIA an order. It can draft a task list with a NEURO, or you wire tasks by hand in the Registry.</p>
-  <form method="post" action="{{ panel }}/orders/add" class="row-form">
-    <input type="hidden" name="_csrf" value="{{ csrf }}">
-    <textarea name="text" rows="2" placeholder="e.g. Walk every AIKI tomorrow morning, one action each, monitoring first"></textarea>
-    <button class="btn go">Record order</button>
-  </form>
-  {% if orders %}
-  <table>
-    <thead><tr><th>#</th><th>Order</th><th>Status</th><th></th></tr></thead>
-    <tbody>
-    {% for o in orders %}
-      <tr>
-        <td class="mono">{{ o.id }}</td>
-        <td>{{ o.text[:120] }}{% if o.suggestion %}<details><summary class="mono small">draft</summary><pre class="mono small">{{ o.suggestion }}</pre></details>{% endif %}</td>
-        <td><span class="badge {{ 'amber' if o.status=='drafted' else ('grey' if o.status=='done' else 'blue') }}">{{ o.status }}</span></td>
-        <td class="row-actions">
-          <form method="post" action="{{ panel }}/orders/{{ o.id }}/draft"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Draft with NEURO</button></form>
-          <form method="post" action="{{ panel }}/orders/{{ o.id }}/done"><input type="hidden" name="_csrf" value="{{ csrf }}"><button class="btn ghost tiny">Done</button></form>
-        </td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  {% endif %}
-</div>
-
-<div class="card">
-  <h2>Recent runs</h2>
-  <table>
-    <thead><tr><th>When</th><th>Agent</th><th>Status</th><th>Duration</th><th></th></tr></thead>
-    <tbody>
-    {% for r in recent %}
-      <tr>
-        <td class="mono">{{ r.started_at }}</td>
-        <td>{{ r.agent_name }}</td>
-        <td><span class="badge {{ 'green' if r.status=='ok' else 'red' }}">{{ r.status }}</span></td>
-        <td class="mono">{{ r.duration_ms }} ms</td>
-        <td><a class="mono small" href="{{ panel }}/runs/{{ r.id }}">trace</a></td>
-      </tr>
-    {% else %}
-      <tr><td colspan="5" class="muted">No runs yet — give the pride time or press Run on a task.</td></tr>
-    {% endfor %}
-    </tbody>
-  </table>
 </div>
 {% endblock %}

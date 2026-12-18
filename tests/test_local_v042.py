@@ -98,7 +98,8 @@ pctx = {"endpoint": g_ep, "vars": {}, "agent_id": aid, "agent_name": "Writer-01"
         "run_id": 1, "task_id": 1, "llm_output": "Draft text for the gates."}
 try:
     actions.run_action("discourse_post_reply",
-                       {"topic_id": "15", "require_approval": "true"}, pctx)
+                       {"topic_id": "15", "require_approval": "true",
+                        "pride_cooldown_min": "0"}, pctx)
     check("proposal: pauses the run", False, "ApprovalNeeded not raised")
 except actions.ApprovalNeeded as exc:
     check("proposal: pauses the run", True)
@@ -135,8 +136,12 @@ check("proposal: draft var cleaned after publish",
       "_proposal_reply" not in (pctx.get("vars") or {}))
 
 # duplicate skip: ok=true, "Skipped duplicate"
+# (the v0.8.0 conversation guard fires BEFORE the dedup ledger; this era
+# suite predates it, so the guard is switched off through its own public
+# parameter — pride_cooldown_min=0 — to observe the idempotency ledger)
 ok, msg = actions.run_action("discourse_post_reply",
-                             {"topic_id": "15", "text": "hello"}, pctx)
+                             {"topic_id": "15", "text": "hello",
+                              "pride_cooldown_min": "0"}, pctx)
 check("dedup: same text to the same topic is skipped with ok=true",
       ok and "Skipped duplicate" in msg, msg[:120])
 

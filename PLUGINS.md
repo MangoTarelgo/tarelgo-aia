@@ -1,4 +1,4 @@
-# Bundled Plugins — full catalog (59)
+# Bundled Plugins — full catalog (61)
 
 Every plugin is free, bundled with the core, and disabled until you enable it on the **Plugins** page. Capabilities are declared per manifest; secrets are Fernet-encrypted; every config field has a hover tooltip in the panel.
 
@@ -105,6 +105,7 @@ Under `mention.listen` / `lead.capture`.
 | Plugin | What it does |
 |---|---|
 | **`discourse-bridge`** | Maximum Discourse: verified webhooks IN (X-Discourse-Event-Signature, dedupe by event id, category/keyword watch filters, optional reaction task with `{{topic_id}} / {{topic_title}} / {{topic_url}} / {{post_raw}} / {{username}}` injected) and reads OUT (`discourse_latest`, `discourse_search`, `discourse_topic`, `discourse_digest` -> `{discourse.*}`). Write side stays where it belongs: kernel's `discourse_post_reply` (idempotency, HITL propose-mode, 429 respect). |
+| **`temple`** | **The Temple of memory** (v1.1.0): external long-term memory for agents, stored on a Discourse forum — `temple_store` / `temple_retrieve` / `temple_list` / `temple_search` / `temple_forget` / `temple_consolidate` / `temple_export` / `temple_import` / `temple_stats` / `temple_verify`. Local FTS5 search index with LIKE fallback, checksum quarantine for corrupted fragments, DLP screening of every fragment, HITL-gated writes, privacy modes `private` / `agent_category` / `shared` (cross-agent reads only from shared), cross-agent writes off by default. |
 
 ---
 
@@ -132,6 +133,7 @@ Under `mention.listen` / `lead.capture`.
 | Plugin | Version | What it does |
 |---|---|---|
 | **`tarelgo-logs`** | v1.2 | Pride's flight recorder: ONE rotated JSONL stream holding explicit tree events AND automatic kernel event bus capture (every LLM call with provider/tokens/duration, every tool/action call, failures/blocks, every HITL approval, NEURO chat messages, plugin lifecycle). Trees write milestones with `log_event` / `log_mark` and read the MIXED stream back with `log_tail` / `log_search` (substring + filters + context — "the whole story of run 42") / `log_stats` / `log_digest` (daily self-report) / `log_export` (snapshot outside rotation) / `log_health` (one-glance self-check) / `log_wipe` (archive, then clean). Greppable on the VPS with jq. |
+| **`diagnostics-station`** | v1.0.0 | Station / Radar — the address book of LLM providers and persistent connections, server-browser style: a sortable, filterable table of endpoints (free / paid / self-hosted / ru / cn / global), color-coded statuses (ok / degraded / down / auth_failed / rate_limited), smart economical pings (per-endpoint interval + daily cap + parallelism cap + backoff + stop-crane), ping history and JSONL export. Extends `net-doctor` (`llm_ping`) and `tarelgo-logs` without touching diagnostics-dashboard. Secrets stay as `api_key_ref` links — values never enter the book. |
 
 ---
 
@@ -141,8 +143,8 @@ Under `mention.listen` / `lead.capture`.
 |---|---|---|
 | **`mcp-bridge`** | v1.1 | **MCP native**: connect any Model Context Protocol server over Streamable HTTP (url entries) or spawn a LOCAL MCP server over stdio (command entries — argv, no shell, minimal env). Its tools become tree actions (`mcp_ping` / `mcp_tools` / `mcp_call`), results land in run variables; crashed stdio process respawns on next call. |
 
-| **`tarelgo-hub`** | v0.9.0 | **The TarelGo Federation Hub** (Pro, AIA 2.0.0 / R2): join handshake (hello -> challenge -> proof -> terms -> accept -> certificate), signed envelopes with replay protection, versioned discovery with ETag polling, clone detection with the Hub arbiter, rate limits (join 10/min, verify 60/min, discovery 2/min) and the `hub.*` action surface. Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enabling is refused with "available in 2.0" and the plugin refuses to load on any 1.x kernel — the manifest is the frozen 2.0 contract preview, nothing dials out. |
-| **`ways-pro`** | v0.9.0 | **TarelGo Ways Pro** (Pro, AIA 2.0.0 / R3): the Ways Hub router — named LLM routes with Fernet-stored keys, per-agent bindings and failover chains on the `provider_select` decision point (API 2.1), OAuth 2.1 + PKCE (S256) for external `tgw_` clients, API keys with kid/jkt + reuse detection, sandboxed external providers, the federated LLM route as an OpenAI-compatible endpoint, `via=direct|gate_ai_proxy` (Ecosystem Connector). Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enable refused with "available in 2.0", `provider_select` stays silent (the built-in OR-chain answers). |
+| **`tarelgo-hub`** | v0.9.0 | **The TarelGo Federation Hub** (Pro, AIA 2.0.0 / R2): join handshake (hello -> challenge -> proof -> terms -> accept -> certificate), signed envelopes with replay protection, versioned discovery with ETag polling, clone detection with the Hub arbiter, rate limits (join 10/min, verify 60/min, discovery 2/min) and the `hub.*` action surface. Ships INSTALLED and DISABLED (TGF): since 1.2.0 the federation core IS the kernel, so the plugin loads and enables like any other (`FEDERATION_CORE_PLUGINS` gate removed) — still default-off, nothing dials out until you flip it on. |
+| **`ways-pro`** | v0.9.0 | **TarelGo Ways Pro** (Pro, AIA 2.0.0 / R3): the Ways Hub router — named LLM routes with Fernet-stored keys, per-agent bindings and failover chains on the `provider_select` decision point (API 2.1), OAuth 2.1 + PKCE (S256) for external `tgw_` clients, API keys with kid/jkt + reuse detection, sandboxed external providers, the federated LLM route as an OpenAI-compatible endpoint, `via=direct|gate_ai_proxy` (Ecosystem Connector). Ships INSTALLED and DISABLED (TGF): since 1.2.0 it enables like any other plugin (`FEDERATION_CORE_PLUGINS` gate removed) — still default-off; until enabled `provider_select` stays silent (the built-in OR-chain answers). |
 
 ---
 

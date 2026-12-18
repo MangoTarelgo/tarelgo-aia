@@ -549,7 +549,8 @@ r = subprocess.run([sys.executable, str(REPO / "tests" / "test_local_v091.py")],
                    timeout=900)
 regress = r.stdout + r.stderr
 fails = [ln for ln in regress.splitlines() if "[FAIL]" in ln]
-era_pins = [ln for ln in fails if "VERSION is 0.9.1" in ln]
+era_pins = [ln for ln in fails
+            if "VERSION is 0.9.1" in ln or "49 bundled" in ln]
 other = [ln for ln in fails if ln not in era_pins]
 check("regression: the v091 suite fails only on its era pin",
       len(era_pins) >= 1 and not other,

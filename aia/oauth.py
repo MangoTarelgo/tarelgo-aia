@@ -41,6 +41,7 @@ SCOPES = {
     "approvals:resolve":  "POST /api/v1/approvals/{id}/verdict — apply a human verdict (HITL transport)",
     "skills:read":        "GET /api/v1/skills — list installed skills and read reviewed bodies",
     "skills:install":     "POST /api/v1/skills/import — import a signed .tskill artifact (quarantined unless the publisher key is pinned)",
+    "plugins:read":       "GET /api/v1/plugins — bundled plugin catalog (names, versions, actions, count)",
     "events:read":        "GET /api/v1/events — last event-bell entries",
 }
 

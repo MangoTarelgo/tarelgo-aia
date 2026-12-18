@@ -424,6 +424,28 @@ r = client.post("/api/v1/me", headers={"Authorization": "Bearer tia_garbage"})
 check("door: garbage token -> 401 opaque", r.status_code == 401
       and r.json()["error"] == "invalid or expired token", r.text[:80])
 
+print("OAuth: TGS-5 discovery document")
+r = client.get("/.well-known/tarelgo-door.json")
+check("discovery: /.well-known/tarelgo-door.json speaks the door standard",
+      r.status_code == 200 and r.json()["format"] == "tarelgo-agent-door/1.0"
+      and r.json()["server"] == "tarelgo-aia"
+      and r.json()["skills_format"] == skills.FORMAT_TAG
+      and r.json()["artifact_format"] == skills.ARTIFACT_FORMAT, r.text[:200])
+check("discovery: advertises public endpoints + scope catalogue + caps",
+      r.json()["oauth_enabled"] is True
+      and r.json()["token_endpoint"].endswith("/api/oauth/token")
+      and r.json()["revocation_endpoint"].endswith("/api/oauth/revoke")
+      and r.json()["api_base"].endswith("/api/v1")
+      and r.json()["authorization"] == "admin-consent"
+      and r.json()["oob_code_uri"] == "urn:ietf:wg:oauth:2.0:oob"
+      and set(r.json()["scopes"]) == set(oauth.SCOPES)
+      and r.json()["caps"]["max_api_day"] == oauth.MAX_API_CALLS_DAY, r.text[:200])
+check("discovery: never leaks the hidden admin surface",
+      all(PANEL not in str(v) for v in r.json().values())
+      and all("authorize" not in str(k) for k in r.json()), r.text[:120])
+check("discovery: brand header stamped",
+      r.headers.get("x-tarelgo-aia", "").startswith("tarelgo-aia/"), str(dict(r.headers))[:120])
+
 # approvals:resolve is NOT granted -> the door stays shut
 r = client.get("/api/v1/approvals", headers={"Authorization": "Bearer " + tok["access_token"]})
 check("door: missing scope -> 403", r.status_code == 403, str(r.status_code))
@@ -568,6 +590,51 @@ r = client.post("/api/v1/skills/import",
                 headers={"Authorization": "Bearer " + tok5["access_token"]},
                 content=art_two)
 check("door: import without skills:install scope -> 403", r.status_code == 403, str(r.status_code))
+
+print("OAuth: plugins catalog door (plugins:read)")
+r = client.get("/api/v1/plugins", headers={"Authorization": "Bearer " + tok5["access_token"]})
+check("door: plugins catalog without scope -> 403", r.status_code == 403, str(r.status_code))
+cli4 = oauth.register_client("unit-plugin-catalog", ["urn:ietf:wg:oauth:2.0:oob"],
+                             ["plugins:read", "events:read"])
+verifier4 = base64.urlsafe_b64encode(secrets.token_bytes(48)).rstrip(b"=").decode()
+challenge4 = base64.urlsafe_b64encode(
+    hashlib.sha256(verifier4.encode()).digest()).rstrip(b"=").decode()
+r = client.post(f"{PANEL}/oauth/authorize/consent", data={
+    "_csrf": csrf, "client_id": cli4["client_id"],
+    "redirect_uri": "urn:ietf:wg:oauth:2.0:oob", "state": "s5",
+    "code_challenge": challenge4, "scope_str": "plugins:read events:read",
+    "decision": "approve"})
+_m = _re.search(r"(oac_[A-Za-z0-9_\-]+)", r.text)
+code4 = _m.group(1) if _m else ""
+check("consent: catalog client code issued", bool(code4), code4[:16])
+r = client.post("/api/oauth/token", data={
+    "grant_type": "authorization_code", "client_id": cli4["client_id"],
+    "redirect_uri": "urn:ietf:wg:oauth:2.0:oob", "code": code4,
+    "code_verifier": verifier4})
+tok6 = r.json()
+check("token: catalog client exchange ok", r.status_code == 200
+      and tok6.get("access_token", "").startswith("tia_"), r.text[:100])
+from aia.plugins import manager  # noqa: E402
+r = client.get("/api/v1/plugins", headers={"Authorization": "Bearer " + tok6["access_token"]})
+cat = r.json()
+check("door: plugins catalog lists the bundled manifests",
+      r.status_code == 200 and cat.get("ok") is True
+      and cat.get("count") == len(cat.get("plugins", [])), r.text[:140])
+_disk = len(list((pathlib.Path(pathlib.Path(__file__).resolve().parent.parent)
+                  / "plugins").glob("*/plugin.yaml")))
+check("door: catalog count equals the manifests on disk (no drift)",
+      cat.get("count") == _disk, f"door={cat.get('count')} disk={_disk}")
+_me = client.post("/api/v1/me",
+                  headers={"Authorization": "Bearer " + tok6["access_token"]}).json()
+check("door: me reports the same plugin count",
+      _me.get("plugins") == _disk, f"me={_me.get('plugins')} disk={_disk}")
+check("door: catalog entries carry name/version/summary/actions/default_on",
+      bool(cat.get("plugins")) and all(
+          {"name", "version", "summary", "actions", "default_on"} == set(p)
+          for p in cat["plugins"]), r.text[:120])
+check("door: catalog knows the adapters the catalog docs list",
+      {"whatsapp-adapter", "max-adapter", "wechat-adapter", "tarelgo-github",
+       "plugin-forge", "task-composer"} <= {p["name"] for p in cat["plugins"]}, "")
 
 # ------------------------------------------------------- tarelgo-github plugin
 print("GitHub plugin (tarelgo-github): manifest + action surface")

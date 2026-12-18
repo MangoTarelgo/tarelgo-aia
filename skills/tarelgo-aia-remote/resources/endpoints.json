@@ -22,6 +22,7 @@
     "skills": "GET /api/v1/skills",
     "skills_artifact": "GET /api/v1/skills/{name}/artifact — signed .tskill distribution file",
     "skills_import": "POST /api/v1/skills/import — upload a signed .tskill (scope skills:install)",
+    "plugins": "GET /api/v1/plugins — bundled plugin catalog, count derived at call time (scope plugins:read)",
     "events": "GET /api/v1/events?n=20"
   },
   "notes": [

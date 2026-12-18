@@ -173,6 +173,63 @@ ALL GREEN (manifest validity, all-template generation, auto-HITL refusal,
 path traversal, duplicates, injection refusal, cycle rule, action
 round-trip, panel route smoke, cross-repo trail-schema conformance).
 
+### Added — Open standards conformance (TGS-4/5/6) + the discovery door
+
+The kernel now openly speaks the two-wave standards of the new
+[TarelGo Standards](https://github.com/TarelGo/tarelgo-standards)
+repository: wave 1 data bundles (TGS-1 TRAIL, TGS-2 CONNECT, TGS-3 PROFILE)
+and wave 2 trust & doors (TGS-4 Skill Pack `tarelgo-skill/1.0` +
+`tarelgo-artifact/1.0`, TGS-5 Agent Door `tarelgo-agent-door/1.0`, TGS-6
+Ingest `tarelgo-ingest/1.0`):
+
+- **TGS-5 discovery document:** `GET /.well-known/tarelgo-door.json`
+  (public, brand-stamped) — the `tarelgo-agent-door/1.0` document that
+  teaches an external agent, in one unauthenticated GET, which doors exist
+  and whether the OAuth surface stands (`oauth_enabled`); it advertises the
+  public token/revocation endpoints, the scope catalogue, the published
+  caps and the out-of-band code URI, and it NEVER leaks the hidden admin
+  surface (the consent page stays inside the panel — the human is the
+  leader);
+- **TGS-4 conformance proven both ways:** the standards repo ships a signed
+  `hello-tarelgo-v1.0.0.tskill` example with a published test key, and the
+  kernel accepts it through the same `inspect_skill_artifact` /
+  `verify_signature` pipeline (cross-repo test vector, reproducible from
+  the seed);
+- the v099 suite grows to 112 checks, ALL GREEN — including the discovery
+  document shape, the no-admin-leak rule and the brand header.
+
+### Fixed — the plugin-count drift: one number everywhere
+
+The catalog story had three disagreeing numbers: README said "51 bundled
+plugins" while the PLUGINS.md header claimed 56 and listed only 53 rows
+(the three transport adapters were never catalogued), and the external API
+had no plugin surface at all — the number was never derived from the code,
+so it drifted for a week unnoticed. The root cause ran deeper than stale
+prose: the three transport adapters declared their manifest secrets in
+UPPERCASE (`MAX_BOT_TOKEN`, `WX_APPID`, `WABA_ACCESS_TOKEN`), the kernel's
+manifest validator correctly refused them (secret keys are lowercase
+snake_case), so the three plugins could not even be discovered — written,
+shipped, yet invisible to the panel. The plugins now follow the kernel
+contract (lowercase keys everywhere: manifests, `ctx.secret()`, docs,
+tests; bridge-side env names such as `TARELGO_BRIDGE_WX_TOKEN` are a
+different namespace and stay untouched), all 56 manifests parse again, and
+the official-plugins pack copy is fixed in lockstep. Fixed at the root:
+
+- `PluginManager.catalog()` — the DB-free manifest catalog, the single
+  source of truth for "how many plugins exist" (never executes plugin
+  code, never touches the database);
+- NEW door `GET /api/v1/plugins` (scope `plugins:read`) — names, versions,
+  summaries, declared actions and the count derived at call time;
+  `POST /api/v1/me` reports `plugins` too; the TGS-5 discovery document
+  advertises the new scope automatically;
+- README (both mentions) and the PLUGINS.md catalog synchronized to the
+  real manifest count (56 — the max/wechat/whatsapp adapters finally have
+  catalog rows);
+- drift-guard tests: `tests/test_plugins.py` fails when README/PLUGINS.md
+  numbers or catalog rows disagree with the manifests on disk; the v099
+  suite fails when the door's count disagrees — a stale number is now a
+  failing test, not a week-long typo.
+
 ## [0.9.6] — 2026-12-18
 
 ### Fixed — security hardening (GitHub CodeQL)

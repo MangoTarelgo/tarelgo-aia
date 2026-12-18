@@ -12,6 +12,10 @@ both before any of these handlers run):
 
 Public side (no session; standard OAuth endpoints must be reachable by the
 external agent directly):
+  GET  /.well-known/tarelgo-door.json — TGS-5 discovery document
+        (tarelgo-agent-door/1.0): which doors exist, whether the OAuth
+        surface stands. The consent surface is NEVER advertised — in the
+        admin-consent model the human approves inside the hidden panel.
   POST /api/oauth/token             — authorization_code + PKCE, refresh
   POST /api/oauth/revoke            — RFC 7009
 
@@ -23,7 +27,7 @@ import urllib.parse
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from .. import config, db, oauth
+from .. import config, db, oauth, skills
 from .app import PANEL, audit, check_csrf, form_of, render
 
 router = APIRouter()          # panel-side, mounted under PANEL
@@ -142,6 +146,41 @@ def _oauth_error(err: str, status: int = 400, desc: str = "") -> JSONResponse:
     if desc:
         body["error_description"] = desc[:200]
     return JSONResponse(body, status_code=status)
+
+
+@public_router.get("/.well-known/tarelgo-door.json")
+def oauth_discovery(request: Request):
+    """The TGS-5 discovery document (tarelgo-agent-door/1.0). One
+    unauthenticated GET teaches an external agent which doors exist and
+    whether the OAuth surface stands (TARELGO_OAUTH=0 -> oauth_enabled
+    false and no endpoint URLs). It never advertises the consent surface:
+    in the admin-consent model the human approves INSIDE the hidden panel,
+    so the document carries only the public token/revocation endpoints and
+    the out-of-band code URI."""
+    base = (config.PUBLIC_URL or str(request.base_url)).rstrip("/")
+    doc = {
+        "format": "tarelgo-agent-door/1.0",
+        "server": "tarelgo-aia",
+        "version": config.VERSION,
+        "oauth_enabled": bool(config.OAUTH_ON),
+        "authorization": "admin-consent",
+        "oob_code_uri": "urn:ietf:wg:oauth:2.0:oob",
+        "skill_pack": skills.SKILLS_API_VERSION,
+        "skills_format": skills.FORMAT_TAG,
+        "artifact_format": skills.ARTIFACT_FORMAT,
+    }
+    if config.OAUTH_ON:
+        doc.update({
+            "api_base": base + "/api/v1",
+            "token_endpoint": base + "/api/oauth/token",
+            "revocation_endpoint": base + "/api/oauth/revoke",
+            "scopes": dict(oauth.SCOPES),
+            "caps": {"access_ttl_min": oauth.ACCESS_TTL_MIN,
+                     "refresh_ttl_days": oauth.REFRESH_TTL_DAYS,
+                     "max_tokens_day": oauth.MAX_TOKENS_PER_CLIENT_DAY,
+                     "max_api_day": oauth.MAX_API_CALLS_DAY},
+        })
+    return JSONResponse(doc)
 
 
 @public_router.post("/api/oauth/token")

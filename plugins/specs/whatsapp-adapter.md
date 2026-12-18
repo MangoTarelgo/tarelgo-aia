@@ -6,7 +6,7 @@
 
 Стек и зависимости: Python, waba-sdk (async SDK для Cloud API) или httpx + собственные модели; FastAPI для вебхука.
 
-Авторизация: WABA_ACCESS_TOKEN (постоянный токен системного пользователя), WABA_NUMBER_ID, WABA_API_VERSION (по умолчанию v21.0).
+Авторизация: waba_access_token (постоянный токен системного пользователя), WABA_NUMBER_ID, WABA_API_VERSION (по умолчанию v21.0).
 
 Вебхук: GET-запрос с hub.mode, hub.verify_token, hub.challenge. При совпадении токена вернуть hub.challenge со статусом 200.
 

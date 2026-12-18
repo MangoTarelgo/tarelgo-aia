@@ -20,6 +20,10 @@ the signed .tskill distribution file; POST /api/v1/skills/import accepts a
 .tskill upload (scope skills:install) — both ride the kernel trust
 pipeline, so an external agent can distribute skills but never grant them
 trust.
+
+The plugin catalog door (GET /api/v1/plugins, scope plugins:read) serves
+the bundled manifests with the count DERIVED at call time — one number for
+the docs, the panel and the drift-guard tests to agree on.
 """
 import json
 
@@ -27,6 +31,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 
 from .. import config, db, oauth, skills
+from ..plugins import manager
 from ..plugins.context import PluginContext
 
 router = APIRouter()
@@ -77,7 +82,8 @@ async def api_me(request: Request):
                          "api": "tarelgo-aia " + config.VERSION,
                          "skill_pack": skills.SKILLS_API_VERSION,
                          "skills_format": skills.FORMAT_TAG,
-                         "artifact_format": skills.ARTIFACT_FORMAT})
+                         "artifact_format": skills.ARTIFACT_FORMAT,
+                         "plugins": len(manager.catalog())})
 
 
 @router.post("/api/v1/tasks")
@@ -225,6 +231,19 @@ async def api_skill_import(request: Request):
     return JSONResponse({"ok": True, "skill": imported["name"],
                          "version": imported["version"],
                          "status": imported["status"]}, status_code=201)
+
+
+@router.get("/api/v1/plugins")
+async def api_plugins(request: Request):
+    """Bundled plugin catalog — read-only, DB-free. The count is DERIVED
+    from manifest discovery at call time; it is the same number the panel,
+    README and the drift-guard tests read, so a doc that falls behind the
+    code fails a test instead of drifting quietly."""
+    rec, err = _guard(request, "plugins:read")
+    if err:
+        return err
+    cat = manager.catalog()
+    return JSONResponse({"ok": True, "count": len(cat), "plugins": cat})
 
 
 @router.get("/api/v1/events")

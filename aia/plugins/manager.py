@@ -145,6 +145,33 @@ class PluginManager:
                 results.append({"name": p["name"], "ok": True, "error": ""})
         return results
 
+    def catalog(self) -> list[dict]:
+        """The public bundled-plugin catalog, parsed straight from the
+        manifests (never executes plugin code, never touches the database).
+
+        One number to rule the docs: the /api/v1/plugins door, /api/v1/me
+        and the doc drift-guard tests all read THIS, so a README or
+        PLUGINS.md count that falls behind the code fails a test instead
+        of drifting for a week unnoticed."""
+        out: list[dict] = []
+        if not config.PLUGINS_DIR.exists():
+            return out
+        for child in sorted(config.PLUGINS_DIR.iterdir()):
+            if not child.is_dir() or not (child / "plugin.yaml").exists():
+                continue
+            try:
+                p = spec_mod.parse(child / "plugin.yaml")
+            except spec_mod.PluginSpecError:
+                continue  # a broken manifest is not catalog material
+            out.append({
+                "name": p["name"],
+                "version": p["version"],
+                "summary": p["description"],
+                "actions": [a["name"] for a in p["actions"]],
+                "default_on": bool(p.get("default_on", False)),
+            })
+        return out
+
     # ------------------------------------------------------- load/unload
     def load(self, name: str) -> tuple[bool, str]:
         with self._lock:

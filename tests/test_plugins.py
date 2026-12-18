@@ -98,7 +98,7 @@ def expect_spec_error(text, why):
     raise AssertionError(f"spec accepted bad manifest: {why}")
 
 expect_spec_error("version: 1.0.0\napi: '>=1.0'\n", "missing name")
-expect_spec_error('name: ok-name\nversion: 1.0.0\napi: ">=2.0"\n', "incompatible api")
+expect_spec_error('name: ok-name\nversion: 1.0.0\napi: ">=9.0"\n', "incompatible api")
 expect_spec_error('name: ok-name\nversion: 1.0.0\napi: ">=1.0"\nbogus: 1\n', "unknown key")
 expect_spec_error(
     'name: ok-name\nversion: 1.0.0\napi: ">=1.0"\n'
@@ -386,6 +386,39 @@ assert "hello_ping" not in actions.DISPATCH
 import sys  # noqa: E402
 sys.modules["aia.plugins.manager"].EXEC.shutdown(wait=False, cancel_futures=True)
 print("clean unload: PASS")
+
+# ------------------------- 17. doc drift-guard: docs == manifests on disk
+# The "how many plugins exist" story has ONE truth: the manifests in the
+# repo's plugins/ dir. README and PLUGINS.md must state it and must list
+# every plugin — a stale number or a missing catalog row is a failing
+# test, not a week-long typo nobody notices.
+import re  # noqa: E402
+
+disk: dict[str, str] = {}
+for mf in sorted((REPO / "plugins").glob("*/plugin.yaml")):
+    try:
+        s = parse(mf)
+    except PluginSpecError:
+        continue  # broken manifests are not catalog material
+    if s["name"] == mf.parent.name:
+        disk[s["name"]] = s["version"]
+assert disk, "no valid manifests discovered under plugins/"
+
+readme = (REPO / "README.md").read_text(encoding="utf-8")
+m_cat = re.search(r"Full catalog of (\d+) bundled plugins", readme)
+m_free = re.search(r"bundled free plugins \((\d+)\)", readme)
+assert m_cat and int(m_cat.group(1)) == len(disk), \
+    (m_cat and m_cat.group(1), len(disk))
+assert m_free and int(m_free.group(1)) == len(disk), \
+    (m_free and m_free.group(1), len(disk))
+
+plugins_md = (REPO / "PLUGINS.md").read_text(encoding="utf-8")
+assert f"full catalog ({len(disk)})" in plugins_md, \
+    f"PLUGINS.md header does not state {len(disk)}"
+rows = set(re.findall(r"^\| \*\*`([a-z0-9-]+)`\*\* \|", plugins_md, re.M))
+missing = sorted(set(disk) - rows)
+assert not missing, f"PLUGINS.md has no catalog row for: {missing}"
+print(f"doc drift-guard: PASS (README + PLUGINS.md == {len(disk)} manifests)")
 
 print("PLUGIN TESTS: ALL GREEN")
 shutil.rmtree(TMP, ignore_errors=True)

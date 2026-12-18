@@ -26,7 +26,7 @@ app = FastAPI(title="TarelGo AIA", version=config.VERSION,
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 PANEL = "/" + config.ADMIN_PATH
-PUBLIC_PATHS = {"/health", "/static", "/favicon.ico", "/ingest"}
+PUBLIC_PATHS = {"/health", "/static", "/favicon.ico", "/ingest", "/.well-known"}
 
 
 # ------------------------------------------------------------------ helpers

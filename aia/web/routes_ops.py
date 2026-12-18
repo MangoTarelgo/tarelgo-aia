@@ -1,13 +1,23 @@
 """TarelGo AIA — operations: dashboard, watch, journal, events, kill switch,
-cleanup/trash, settings (TOTP, backups), order box for the master AIA."""
+cleanup/trash, settings (TOTP, backups), order box for the master AIA.
+
+v1.0.0: the Dashboard became the COMMAND DECK — big tiles, the frequently
+touched state (pride, fleet counts, 24h results, HITL queue) renders inline
+on top, deeper sections (plugin fleet, schedule, events, orders, recent
+runs, system readout) lazy-load into their tiles through HTMX from
+GET /partials/dash/<section> as they scroll into view. The partial door is
+GET-only over a hardcoded whitelist — an unknown section is a 404, the deck
+fails closed like every other surface.
+"""
 import json
+import time
 
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import PlainTextResponse, RedirectResponse
 
 from .. import config, crypto, db, security
 from ..engine import cleanup, providers, runner, scheduler
-from .app import PANEL, audit, form_of, order_sql, render, sort_args
+from .app import BOOT_TS, PANEL, audit, form_of, order_sql, render, sort_args
 
 router = APIRouter()
 
@@ -28,8 +38,64 @@ _EVENT_SORT = {
 }
 
 
+# -------------------------------------------------- command deck helpers
+def _human_size(n: float) -> str:
+    size = float(n)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024:
+            return f"{size:.0f} {unit}" if unit == "B" else f"{size:.1f} {unit}"
+        size /= 1024
+    return f"{size:.1f} GB"
+
+
+def _human_uptime(seconds: float) -> str:
+    minutes = int(seconds // 60)
+    days, hours, mins = minutes // 1440, (minutes % 1440) // 60, minutes % 60
+    if days:
+        return f"{days}d {hours}h"
+    if hours:
+        return f"{hours}h {mins}m"
+    return f"{mins}m"
+
+
+def _human_tokens(n: int) -> str:
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f}M"
+    if n >= 1_000:
+        return f"{n / 1_000:.1f}k"
+    return str(n)
+
+
+def _plugins_summary() -> dict:
+    """Tile data for the plugin fleet: headline counts plus a capped chip
+    roster (the tile shows the state at a glance; the full table, secrets
+    and switches live on the Plugins page)."""
+    rows = db.q("SELECT name, version, status, enabled FROM plugins "
+                "ORDER BY enabled DESC, name COLLATE NOCASE")
+    enabled = sum(1 for r in rows if r["enabled"])
+    status_counts = {"loaded": 0, "degraded": 0, "error": 0}
+    for r in rows:
+        if r["status"] in status_counts:
+            status_counts[r["status"]] += 1
+    return {
+        "total": len(rows),
+        "enabled": enabled,
+        "loaded": status_counts["loaded"],
+        "degraded": status_counts["degraded"],
+        "error": status_counts["error"],
+        "chips": [{"name": r["name"], "status": r["status"],
+                   "version": r["version"], "enabled": bool(r["enabled"])}
+                  for r in rows[:24]],
+        "more": max(0, len(rows) - 24),
+        "off": not config.PLUGINS_ON,
+    }
+
+
 @router.get("/dashboard")
 def dashboard(request: Request):
+    """The Command Deck: tier 1 tiles render inline — pride/kill state, the
+    AIKI/NEURO counts, 24h run results, the HITL queue and the 7d token
+    spend. Everything below the fold is a lazy HTMX tile."""
     counts = {
         "aia": db.one("SELECT COUNT(*) c FROM agents WHERE breed='aia'")["c"],
         "aiki": db.one("SELECT COUNT(*) c FROM agents WHERE breed='aiki' AND status='active'")["c"],
@@ -39,16 +105,125 @@ def dashboard(request: Request):
         "SELECT status, COUNT(*) c FROM runs WHERE mode='run' AND started_at >= datetime('now','localtime','-1 day') GROUP BY status")
     ok24 = sum(r["c"] for r in runs24 if r["status"] == "ok")
     fail24 = sum(r["c"] for r in runs24 if r["status"] == "fail")
+    total24 = ok24 + fail24
+    ok_rate = round(100 * ok24 / total24) if total24 else 100
     tokens7 = db.one(
         "SELECT COALESCE(SUM(tokens),0) t FROM runs WHERE started_at >= datetime('now','localtime','-7 day')")["t"]
+    squads = [r["squad"] for r in db.q(
+        "SELECT DISTINCT squad FROM agents WHERE squad<>'' ORDER BY squad COLLATE NOCASE")]
+    paused = [s for s in db.kv_get("paused_squads", "").split(",") if s.strip()]
+    return render(request, "dashboard.html", {
+        "counts": counts, "ok24": ok24, "fail24": fail24, "total24": total24,
+        "ok_rate": ok_rate, "tokens7": tokens7,
+        "tokens_h": _human_tokens(int(tokens7 or 0)),
+        "approvals_pending": db.one("SELECT COUNT(*) c FROM approvals WHERE status='pending'")["c"],
+        "waiting_runs": db.one("SELECT COUNT(*) c FROM runs WHERE mode='run' AND status='waiting'")["c"],
+        "squads_total": len(squads), "squads_paused": len(paused),
+        "scheduler_on": config.SCHEDULER_ON, "plugins_on": config.PLUGINS_ON,
+    })
+
+
+# ------------------------------------------------ lazy Command Deck tiles
+def _partial_plugins(request: Request) -> dict:
+    return {"plugins": _plugins_summary()}
+
+
+def _partial_schedule(request: Request) -> dict:
+    """Next grazing windows: in-window first, then today's upcoming starts,
+    then closed/missed/rest days. Tile-bounded to 8 rows."""
+    rows = []
+    for r in scheduler.snapshot():
+        b = r.get("binding") or {}
+        per_day = b.get("runs_per_day") or 1
+        start = r.get("effective_start")
+        done = int(r.get("runs_today") or 0)
+        if r.get("in_window"):
+            label, badge, when = "IN WINDOW", "green", start or "now"
+            rank = 0
+        elif r.get("weekday_ok") and not r.get("window_passed") and start:
+            label, badge, when = "SCHEDULED", "blue", start
+            rank = 1
+        elif r.get("window_passed"):
+            label, badge, when = (("DONE TODAY", "grey", "window closed") if done
+                                  else ("MISSED", "amber", "0 runs in window"))
+            rank = 2
+        elif not r.get("weekday_ok"):
+            label, badge, when = "OFF TODAY", "grey", "rest day"
+            rank = 3
+        else:
+            label, badge, when = "NO WINDOW", "grey", "never scheduled"
+            rank = 3
+        rows.append({"agent": r.get("agent_name") or "?",
+                     "endpoint": r.get("endpoint_label") or "?",
+                     "when": when, "today": f"{done}/{per_day}",
+                     "label": label, "badge": badge,
+                     "_rank": rank, "_start": start or "99:99"})
+    rows.sort(key=lambda x: (x["_rank"], x["_start"], x["agent"].lower()))
+    for r in rows:
+        r.pop("_rank")
+        r.pop("_start")
+    return {"sched": rows[:8]}
+
+
+def _partial_events(request: Request) -> dict:
+    rows = [{"ts": e["ts"], "level": e["level"], "kind": e["kind"],
+             "msg": (e["message"] or "")[:120],
+             "badge": {"warn": "amber", "error": "red", "info": "blue"}.get(e["level"], "grey")}
+            for e in db.q("SELECT * FROM events ORDER BY id DESC LIMIT 5")]
+    return {"latest_events": rows}
+
+
+def _partial_orders(request: Request) -> dict:
+    return {"orders": db.q("SELECT * FROM orders ORDER BY id DESC LIMIT 8")}
+
+
+def _partial_runs(request: Request) -> dict:
     recent = db.q(
         "SELECT r.*, a.name AS agent_name FROM runs r JOIN agents a ON a.id=r.agent_id "
         "WHERE r.mode='run' ORDER BY r.id DESC LIMIT 8")
-    orders = db.q("SELECT * FROM orders ORDER BY id DESC LIMIT 8")
-    return render(request, "dashboard.html", {
-        "counts": counts, "ok24": ok24, "fail24": fail24, "tokens7": tokens7,
-        "recent": recent, "orders": orders, "kill_state": db.kv_get("kill_switch") == "1",
-    })
+    return {"recent": recent}
+
+
+def _partial_system(request: Request) -> dict:
+    """The technical readout strip: kernel, uptime, storage, provider chain,
+    security posture, retention and the backup state."""
+    from ..engine.runner import auto_quarantine_enabled
+    backups = sorted(config.BACKUP_DIR.glob("backup-*.db"), reverse=True)
+    return {
+        "uptime": _human_uptime(time.time() - BOOT_TS),
+        "db_size": _human_size(config.DB_PATH.stat().st_size if config.DB_PATH.exists() else 0),
+        "provider_chain": ", ".join(providers.available_providers()) or "none configured",
+        "https_on": config.HTTPS_ONLY,
+        "allowlist_on": bool(config.IP_ALLOWLIST),
+        "auto_q": auto_quarantine_enabled(),
+        "fail_streak": config.RUNAWAY_FAIL_STREAK,
+        "retention": config.RUNS_RETENTION_DAYS,
+        "trash_days": config.TRASH_DAYS,
+        "backups_n": len(backups),
+        "last_backup": (backups[0].name.replace("backup-", "").replace(".db", "")
+                        if backups else "—"),
+        "trash_rows": db.one("SELECT COUNT(*) c FROM trash")["c"],
+        "scheduler_on": config.SCHEDULER_ON,
+    }
+
+
+# hardcoded whitelist — the lazy door serves exactly these sections, 404 otherwise
+_DASH_SECTIONS = {
+    "plugins": _partial_plugins,
+    "schedule": _partial_schedule,
+    "events": _partial_events,
+    "orders": _partial_orders,
+    "runs": _partial_runs,
+    "system": _partial_system,
+}
+
+
+@router.get("/partials/dash/{section}")
+def dash_partial(request: Request, section: str):
+    build = _DASH_SECTIONS.get(section)
+    if not build:
+        return PlainTextResponse("Not found", status_code=404)
+    return render(request, f"dash_{section}.html", build(request))
 
 
 @router.post("/killswitch")

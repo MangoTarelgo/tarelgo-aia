@@ -26,7 +26,9 @@ app = FastAPI(title="TarelGo AIA", version=config.VERSION,
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 PANEL = "/" + config.ADMIN_PATH
-PUBLIC_PATHS = {"/health", "/static", "/favicon.ico", "/ingest", "/.well-known"}
+PUBLIC_PATHS = {"/health", "/static", "/favicon.ico", "/ingest", "/.well-known",
+                "/identity"}  # /identity/reset is a LOOPBACK-ONLY door (P4-2):
+                              # the endpoint itself 404s any non-loopback client.
 
 
 # ------------------------------------------------------------------ helpers
@@ -98,6 +100,20 @@ def sort_url(request: Request, col: str) -> str:
 templates.env.globals["sort_url"] = sort_url
 
 
+def _fed_context() -> dict:
+    """TGF v2.5 §11: every panel page carries the Identity + Federation
+    Membership context. Never raises — a broken identity renders degraded."""
+    try:
+        from .. import federation as _fed
+        from .. import identity as _ident
+        ident = _ident.view()
+        fed = _fed.view()
+    except Exception as exc:  # noqa: BLE001
+        return {"ident": {"available": False, "error": str(exc)[:160]},
+                "fed": {"available": False, "joined": False}}
+    return {"ident": ident, "fed": fed}
+
+
 def render(request: Request, name: str, ctx: dict):
     sess = getattr(request.state, "sess", None)
     # v0.4.0: the server clock for the sidebar — the very clock every log,
@@ -123,6 +139,8 @@ def render(request: Request, name: str, ctx: dict):
         "tree_max_actions": config.TREE_MAX_ACTIONS,
         "server_epoch": int(_now.timestamp()),
         "server_now": _now.strftime("%Y-%m-%d %H:%M:%S"),
+        # TGF 1.1.0 (§11): identity + federation membership context
+        **_fed_context(),
     }
     base.update(ctx)
     return templates.TemplateResponse(request, name, base)
@@ -282,6 +300,23 @@ def _startup():
         db.event("warn", "security",
                  "AIA_ADMIN_PATH is empty — a random panel path was generated for this run. "
                  "Set it in .env for a stable hidden URL.")
+    # TGF 1.1.0: node identity — generate once, forever; refuse the start on
+    # a newer schema; mode=core raises FederationModeError (available in 2.0)
+    # which is caught here so the NODE keeps serving with federation off.
+    try:
+        from .. import identity as _identity, federation as _federation
+        _identity.ensure()
+        _federation.ensure()
+    except _identity.IdentityVersionError:
+        raise  # §4: schema_version > -> refuse start (the whole node stops)
+    except _identity.FederationModeError as exc:
+        db.event("error", "federation", f"FEDERATION MODE ERROR: {exc}")
+        try:
+            security.audit("local", "federation.mode.error", str(exc))
+        except Exception:  # noqa: BLE001
+            pass
+    except Exception as exc:  # noqa: BLE001 — identity trouble must not kill boot
+        db.event("error", "identity", f"identity subsystem failed: {exc}")
     # Plugins (v0.3.0): discover manifests, load everything enabled.
     # Wrapped: a broken plugin subsystem must never block boot.
     try:
@@ -302,7 +337,7 @@ def _shutdown():
 
 
 # ------------------------------------------------------------------ routers
-from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge  # noqa: E402
+from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge, routes_federation  # noqa: E402
 
 prefix = PANEL
 app.include_router(routes_auth.router, prefix=prefix)
@@ -328,3 +363,7 @@ app.include_router(routes_api.router)
 # v0.5.0: the public ingest door lives OUTSIDE the hidden panel — one
 # token-gated endpoint that forwards inbound webhooks to plugin hooks.
 app.include_router(routes_ingest.router)
+# TGF 1.1.0: federation panel routes (draft/rename/leave, identity backup)
+# + the loopback-only identity door (POST /identity/reset, creator.key auth).
+app.include_router(routes_federation.router, prefix=prefix)
+app.include_router(routes_federation.loopback_router)

@@ -1,4 +1,4 @@
-# Bundled Plugins — full catalog (57)
+# Bundled Plugins — full catalog (59)
 
 Every plugin is free, bundled with the core, and disabled until you enable it on the **Plugins** page. Capabilities are declared per manifest; secrets are Fernet-encrypted; every config field has a hover tooltip in the panel.
 
@@ -140,6 +140,9 @@ Under `mention.listen` / `lead.capture`.
 | Plugin | Version | What it does |
 |---|---|---|
 | **`mcp-bridge`** | v1.1 | **MCP native**: connect any Model Context Protocol server over Streamable HTTP (url entries) or spawn a LOCAL MCP server over stdio (command entries — argv, no shell, minimal env). Its tools become tree actions (`mcp_ping` / `mcp_tools` / `mcp_call`), results land in run variables; crashed stdio process respawns on next call. |
+
+| **`tarelgo-hub`** | v0.9.0 | **The TarelGo Federation Hub** (Pro, AIA 2.0.0 / R2): join handshake (hello -> challenge -> proof -> terms -> accept -> certificate), signed envelopes with replay protection, versioned discovery with ETag polling, clone detection with the Hub arbiter, rate limits (join 10/min, verify 60/min, discovery 2/min) and the `hub.*` action surface. Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enabling is refused with "available in 2.0" and the plugin refuses to load on any 1.x kernel — the manifest is the frozen 2.0 contract preview, nothing dials out. |
+| **`ways-pro`** | v0.9.0 | **TarelGo Ways Pro** (Pro, AIA 2.0.0 / R3): the Ways Hub router — named LLM routes with Fernet-stored keys, per-agent bindings and failover chains on the `provider_select` decision point (API 2.1), OAuth 2.1 + PKCE (S256) for external `tgw_` clients, API keys with kid/jkt + reuse detection, sandboxed external providers, the federated LLM route as an OpenAI-compatible endpoint, `via=direct|gate_ai_proxy` (Ecosystem Connector). Ships INSTALLED and DISABLED in 1.1.0 (TGF R1): enable refused with "available in 2.0", `provider_select` stays silent (the built-in OR-chain answers). |
 
 ---
 

@@ -1,8 +1,75 @@
 # Connects Recipes
 
-Five real-world recipes, each self-contained: what to configure in **Connects**, what Action Tree to paste into **Tasks**, and what to expect. Copy-paste friendly.
+Real-world recipes, each self-contained: what to configure in **Connects**, what Action Tree to paste into **Tasks**, and what to expect. Copy-paste friendly.
 
 > For each recipe, replace `<your-...>` placeholders with your own values. Secrets go into the Connect's API key field (Fernet-encrypted at rest), never into the tree JSON.
+
+---
+
+## The two reference scenarios
+
+Everything in TarelGo AIA composes down to two reference scenarios. **Learn these two and you can build anything else** — the recipes below are variations of them, and both ship as ready-made Trails: run `python scripts/seed_recipes.py` (or copy the JSON by hand) and they appear on the **Trails** page, tested and fail-closed.
+
+### Reference 1 — Monitor & React
+
+*You watch. The pride reacts.* A page changes → NEURO drafts the digest → the text guard screens it → you get ONE message. Fail-closed by construction: a dirty draft fails the run loudly, nothing reaches your phone unfiltered.
+
+**Setup:** enable `page-watch`, `text-guard`, `notify-hub`; add your page on the page-watch plugin page (interval in minutes) and point its **trigger task** at a task built from this trail; put your Telegram channel into notify-hub's `channels_json`.
+
+**Trail (the trigger task):**
+
+```json
+{
+  "op": "THEN",
+  "items": [
+    {"act": "generate_text", "params": {
+        "prompt": "A watched page changed. Here is the NEW page text:\n\n{page_text}\n\nWrite a 2-3 sentence digest of WHAT changed. Plain text, no HTML, no markdown headers."
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "notify_send", "params": {
+        "channel": "telegram",
+        "title": "Page changed: {page_url}",
+        "text": "{text}"
+    }}
+  ]
+}
+```
+
+**Expect:** the first check records a baseline (no alert). Every change → one digest message. The page-watch plugin injects `{page_url}` / `{page_text}` / `{page_hash}` into the trigger task.
+
+### Reference 2 — Content pipeline with HITL
+
+*The pride drafts. You decide.* RSS item in → NEURO drafts the post → text guard screens it → **you approve on the phone** → only then it publishes. Silence never approves; the post cannot go out without a human verdict.
+
+**Setup:** enable `rss-reader`, `telegram-publisher`, `text-guard`; set the bot token and channel on the telegram-publisher page; point rss-reader at your feed.
+
+**Trail:**
+
+```json
+{
+  "op": "THEN",
+  "items": [
+    {"act": "rss_poll", "params": {"feed": "my-feed", "fresh_only": true}},
+    {"act": "generate_text", "params": {
+        "prompt": "Write a short Telegram post (max 3 sentences) about this news item.\n\nTitle: {item_title}\nSummary: {item_summary}\nLink: {item_link}"
+    }},
+    {"act": "text_guard", "params": {"mode": "block"}},
+    {"act": "wait_approval", "params": {
+        "prompt": "Publish to the channel?\n\n{text}",
+        "via": "telegram",
+        "timeout_hours": 24
+    }},
+    {"act": "tg_post", "params": {
+        "channel": "@yourchannel",
+        "text": "{text}\n\n{item_link}"
+    }}
+  ]
+}
+```
+
+**Expect:** every fresh RSS item becomes a pending approval on your phone. Approve → it posts. Reject or stay silent → it dies with the trail, audited in the bell.
+
+> Swap the last mile to taste: `post` (any connect), `discourse_post_topic`, any `*-publisher` plugin — the pipeline stays the same. Recipes 4 and 5 below are the minimal versions of Reference 1 and Reference 2.
 
 ---
 

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Dashboard · TarelGo AIA demo</title>
+  <title>Command Deck · TarelGo AIA demo</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Share+Tech+Mono&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../assets/style.css">
@@ -14,17 +14,21 @@
   <aside class="sidebar">
     <div class="brand">
       <div class="brand-name grad-text">TarelGo <span>AIA</span></div>
-      <div class="brand-sub mono">v0.2.0 · <span class="demo-pill">DEMO</span></div>
+      <div class="brand-sub mono">v1.0.0 · <span class="demo-pill">DEMO</span></div>
     </div>
     <nav>
 <a href="../demo_admin_panel/" class="on">Dashboard</a>
-<a href="../demo_aiki/" class="">Registry</a>
 <a href="../demo_connects/" class="">Connects</a>
-<a href="../demo_tasks/" class="">Templates</a>
-<a href="../demo_watch/" class="">Watch</a>
+<a href="../demo_tasks/" class="">Tasks</a>
+<a href="../demo_aiki/" class="">Pride</a>
+<a href="../demo_watch/" class="">Patrol</a>
 <a href="../demo_runs/" class="">Journal</a>
 <a href="../demo_events/" class="">Events <span class="bell mono">2</span></a>
-<a class="nav-off" title="Interactive page — not part of the static demo">Chat NEURO</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Chat</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Plugins</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Forge</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">Skills</a>
+<a class="nav-off" title="Interactive page — not part of the static demo">API</a>
 <a class="nav-off" title="Interactive page — not part of the static demo">Cleanup</a>
 <a class="nav-off" title="Interactive page — not part of the static demo">Settings</a>
     </nav>
@@ -34,65 +38,190 @@
   </aside>
   <main>
     <div class="topbar">
-      <div class="crumbs mono">dashboard</div>
+      <div class="crumbs mono">command deck</div>
       <button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button>
     </div>
     <div class="demo-banner"><b>Static demo</b> &mdash; sample data, every action disabled. The real panel ships in the repo and lives on a secret URL. <a href="https://tarelgo.com">tarelgo.com</a></div>
-    
-<div class="grid4">
-  <div class="card stat"><div class="k mono">2</div><div class="l">AIKI active</div></div>
-  <div class="card stat"><div class="k mono">3</div><div class="l">NEURO active</div></div>
-  <div class="card stat"><div class="k mono">3<span class="muted">/1</span></div><div class="l">runs 24h ok/fail</div></div>
-  <div class="card stat"><div class="k mono">1 538</div><div class="l">tokens 7d</div></div>
+
+<div class="deck-head">
+  <div>
+    <h1 class="grad-text">COMMAND DECK</h1>
+    <div class="muted small mono">the pride at a glance · v1.0.0 · 2026-12-18 06:00:00 UTC</div>
+  </div>
+  <div class="deck-flags mono">
+    <span class="chip-flag ok" title="AIA_SCHEDULER — the scheduler wakes the pride">SCHED ON</span>
+    <span class="chip-flag ok" title="AIA_PLUGINS — the plugin kernel gate">PLUGINS ON</span>
+    <span class="chip-flag ok" title="Squads paused on the Patrol page">SQUADS PAUSED: 0</span>
+  </div>
 </div>
 
-<div class="card">
-  <h2>Order to AIA</h2>
-  <p class="muted small">Give the master AIA an order. It can draft a task list with a NEURO, or you wire tasks by hand in the Registry.</p>
-  <div class="row-form">
-    <textarea rows="2" disabled>Walk every AIKI tomorrow morning, one action each, monitoring first</textarea>
-    <button class="btn go" disabled title="Disabled in the static demo">Record order</button>
+<div class="deck">
+
+  <!-- tier 1: the captain's every-visit tiles -->
+  <section class="tile t2" aria-label="Pride state and kill switch">
+    <div class="t-top"><span class="led on"></span><span class="t-l">PRIDE</span></div>
+    <div class="t-k">RUNNING</div>
+    <div class="t-sub muted small">1 master AIA · 2 squad(s) · 0 paused</div>
+    <div class="t-act"><button class="btn danger" disabled title="Disabled in the static demo">STOP ALL</button></div>
+  </section>
+
+  <a class="tile" title="Open the Pride roster">
+    <div class="t-top"><span class="t-l">AIKI HUNTERS</span></div>
+    <div class="t-k mono">2</div>
+    <div class="t-sub muted small">active → Pride</div>
+  </a>
+
+  <a class="tile" title="Open the Pride roster">
+    <div class="t-top"><span class="t-l">NEURO BRAINS</span></div>
+    <div class="t-k mono">3</div>
+    <div class="t-sub muted small">active → Pride</div>
+  </a>
+
+  <a class="tile" title="Open the Journal">
+    <div class="t-top"><span class="t-l">RUNS · 24H</span></div>
+    <div class="t-k mono">3<span class="t-dim">/1</span></div>
+    <div class="t-bar"><span style="width: 75%"></span></div>
+    <div class="t-sub muted small">ok/fail of 4 → Journal</div>
+  </a>
+
+  <a class="tile tile-alert" title="The human-in-the-loop queue">
+    <div class="t-top"><span class="led warn"></span><span class="t-l">HITL QUEUE</span></div>
+    <div class="t-k mono">1</div>
+    <div class="t-sub muted small">1 approval(s) · 0 waiting</div>
+  </a>
+
+  <div class="tile" aria-label="Token spend over the last 7 days">
+    <div class="t-top"><span class="t-l">TOKENS · 7D</span></div>
+    <div class="t-k mono">1.5k</div>
+    <div class="t-sub muted small">1538 tokens total</div>
   </div>
-  <table>
-    <thead><tr><th>#</th><th>Order</th><th>Status</th><th></th></tr></thead>
-    <tbody>
-      <tr>
-        <td class="mono">12</td>
-        <td>Walk every AIKI tomorrow morning, one action each, monitoring first
-            <details><summary class="mono small">draft</summary>
+
+  <section class="tile" aria-label="Latest events">
+    <div class="t-top"><span class="t-l">EVENT BELL</span><span class="bell mono">2</span></div>
+    <ul class="ev-list">
+      <li><span class="mono small muted">2026-12-18 05:59:10</span><span class="badge amber">warn</span><span class="ev-msg">Missed grazing: Aiki-Gamma x 'Local AIA Health' window closed with 0 runs</span></li>
+      <li><span class="mono small muted">2026-12-18 05:58:41</span><span class="badge blue">info</span><span class="ev-msg">plugin 'task-composer' enable OK: loaded (API 2.2)</span></li>
+      <li><span class="mono small muted">2026-12-18 05:58:02</span><span class="badge blue">info</span><span class="ev-msg">The pride day plan is built: 3 grazing windows, 2 squads</span></li>
+    </ul>
+    <div class="t-foot"><span class="small" title="Disabled in the static demo">Events →</span></div>
+  </section>
+
+  <!-- tier 2: deeper sections, lazy-loaded in the real panel -->
+  <section class="tile t2" aria-label="Plugin fleet state">
+    <div class="t-top"><span class="t-l">PLUGIN FLEET</span><button class="btn ghost tiny t-refresh" disabled title="Disabled in the static demo">↻</button></div>
+    <div class="tile-body">
+      <div class="fleet-line">
+        <span class="badge green">31 loaded</span>
+        <span class="badge amber">31/58 enabled</span>
+      </div>
+      <div class="chip-grid">
+        <span class="pchip st-loaded"><span class="pchip-led"></span>page-watch</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>rss-reader</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>text-guard</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>prompt-injection-guard</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>dlp-redaction</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>notify-hub</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>telegram-publisher</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>plugin-forge</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>task-composer</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>tarelgo-desk</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>temple</span>
+        <span class="pchip st-loaded"><span class="pchip-led"></span>searxng-search</span>
+        <span class="pchip st-discovered"><span class="pchip-led"></span>vk-publisher</span>
+        <span class="pchip st-discovered"><span class="pchip-led"></span>hashnode-publisher</span>
+        <span class="pchip more">+38 more →</span>
+      </div>
+      <div class="t-foot"><span class="small" title="Disabled in the static demo">Plugin control →</span></div>
+    </div>
+  </section>
+
+  <section class="tile t2" aria-label="Next grazing windows">
+    <div class="t-top"><span class="t-l">NEXT WINDOWS</span><button class="btn ghost tiny t-refresh" disabled title="Disabled in the static demo">↻</button></div>
+    <div class="tile-body">
+      <table>
+        <thead><tr><th>Agent</th><th>Endpoint</th><th>Window · today</th><th>State</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">Aiki-Alpha</td><td>Local AIA Health</td><td class="mono">08:20 · 0/1</td><td><span class="badge blue">SCHEDULED</span></td></tr>
+          <tr><td class="mono">Aiki-Bravo</td><td>Local AIA Health</td><td class="mono">19:04 · 0/1</td><td><span class="badge blue">SCHEDULED</span></td></tr>
+          <tr><td class="mono">Aiki-Gamma</td><td>Local AIA Health</td><td class="mono">00:01 · 0/1</td><td><span class="badge amber">MISSED</span></td></tr>
+        </tbody>
+      </table>
+      <div class="t-foot"><span class="small" title="Disabled in the static demo">Patrol — full schedule →</span></div>
+    </div>
+  </section>
+
+  <section class="tile t2" aria-label="Order box for the master AIA">
+    <div class="t-top"><span class="t-l">ORDER TO AIA</span><button class="btn ghost tiny t-refresh" disabled title="Disabled in the static demo">↻</button></div>
+    <div class="tile-body">
+      <div class="row-form">
+        <textarea rows="2" disabled>Walk every AIKI tomorrow morning, one action each, monitoring first</textarea>
+        <button class="btn go" disabled title="Disabled in the static demo">Record order</button>
+      </div>
+      <table>
+        <thead><tr><th>#</th><th>Order</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <tr>
+            <td class="mono">12</td>
+            <td>Walk every AIKI tomorrow morning, one action each, monitoring first
+                <details><summary class="mono small">draft</summary>
 <pre class="mono small">1. Aiki-Alpha  — 08:00+30m — visit_read + one XOR action (http_call / notify)
 2. Aiki-Bravo  — 19:00+20m — visit_read + notify (monitor_first = 1)
 3. Aiki-Gamma  — skip: quarantine (3 fails in a row)</pre></details></td>
-        <td><span class="badge amber">drafted</span></td>
-        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Draft with NEURO</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Done</button></td>
-      </tr>
-      <tr>
-        <td class="mono">11</td>
-        <td>Set up a connect for the Digest Webhook</td>
-        <td><span class="badge grey">done</span></td>
-        <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Draft with NEURO</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Done</button></td>
-      </tr>
-    </tbody>
-  </table>
-</div>
+            <td><span class="badge amber">drafted</span></td>
+            <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Draft with NEURO</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Done</button></td>
+          </tr>
+          <tr>
+            <td class="mono">11</td>
+            <td>Set up a connect for the Digest Webhook</td>
+            <td><span class="badge grey">done</span></td>
+            <td class="row-actions"><button class="btn ghost tiny" disabled title="Disabled in the static demo">Draft with NEURO</button> <button class="btn ghost tiny" disabled title="Disabled in the static demo">Done</button></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
 
-<div class="card">
-  <h2>Recent runs</h2>
-  <table>
-    <thead><tr><th>When</th><th>Agent</th><th>Status</th><th>Duration</th><th></th></tr></thead>
-    <tbody>
-      <tr><td class="mono">2026-12-02 08:31:07</td><td>Aiki-Alpha</td><td><span class="badge green">ok</span></td><td class="mono">12 ms</td><td><span class="mono small muted">trace</span></td></tr>
-      <tr><td class="mono">2026-12-02 08:29:44</td><td>Aiki-Alpha</td><td><span class="badge blue">dry</span></td><td class="mono">8 ms</td><td><span class="mono small muted">trace</span></td></tr>
-      <tr><td class="mono">2026-12-01 19:20:11</td><td>Aiki-Bravo</td><td><span class="badge green">ok</span></td><td class="mono">640 ms</td><td><span class="mono small muted">trace</span></td></tr>
-      <tr><td class="mono">2026-12-01 09:07:32</td><td>Aiki-Gamma</td><td><span class="badge red">fail</span></td><td class="mono">210 ms</td><td><span class="mono small muted">trace</span></td></tr>
-      <tr><td class="mono">2026-12-01 08:33:05</td><td>Aiki-Delta</td><td><span class="badge green">ok</span></td><td class="mono">1 240 ms</td><td><span class="mono small muted">trace</span></td></tr>
-    </tbody>
-  </table>
+  <section class="tile t2" aria-label="Recent runs">
+    <div class="t-top"><span class="t-l">RECENT RUNS</span><button class="btn ghost tiny t-refresh" disabled title="Disabled in the static demo">↻</button></div>
+    <div class="tile-body">
+      <table>
+        <thead><tr><th>When</th><th>Agent</th><th>Status</th><th>Duration</th><th></th></tr></thead>
+        <tbody>
+          <tr><td class="mono">2026-12-18 05:58:33</td><td>Aiki-Alpha</td><td><span class="badge green">ok</span></td><td class="mono">12 ms</td><td><span class="mono small muted">trace</span></td></tr>
+          <tr><td class="mono">2026-12-18 05:41:07</td><td>Aiki-Alpha</td><td><span class="badge blue">dry</span></td><td class="mono">8 ms</td><td><span class="mono small muted">trace</span></td></tr>
+          <tr><td class="mono">2026-12-17 19:20:11</td><td>Aiki-Bravo</td><td><span class="badge green">ok</span></td><td class="mono">640 ms</td><td><span class="mono small muted">trace</span></td></tr>
+          <tr><td class="mono">2026-12-17 09:07:32</td><td>Aiki-Gamma</td><td><span class="badge red">fail</span></td><td class="mono">210 ms</td><td><span class="mono small muted">trace</span></td></tr>
+          <tr><td class="mono">2026-12-17 08:33:05</td><td>Aiki-Delta</td><td><span class="badge green">ok</span></td><td class="mono">1 240 ms</td><td><span class="mono small muted">trace</span></td></tr>
+        </tbody>
+      </table>
+      <div class="t-foot"><span class="small" title="Disabled in the static demo">Full journal →</span></div>
+    </div>
+  </section>
+
+  <section class="tile t4" aria-label="System readout">
+    <div class="t-top"><span class="t-l">SYSTEM READOUT</span><button class="btn ghost tiny t-refresh" disabled title="Disabled in the static demo">↻</button></div>
+    <div class="tile-body">
+      <div class="sys-grid">
+        <div class="kv"><span>Kernel</span><b class="mono">v1.0.0</b></div>
+        <div class="kv"><span>Uptime</span><b class="mono">3d 4h</b></div>
+        <div class="kv"><span>Database</span><b class="mono">352.0 KB</b></div>
+        <div class="kv"><span>Providers</span><b class="mono wrap">gemini, groq, openrouter</b></div>
+        <div class="kv"><span>Scheduler</span><b class="badge green">ON</b></div>
+        <div class="kv"><span>HTTPS-only</span><b class="badge green">ON</b></div>
+        <div class="kv"><span>IP allowlist</span><b class="badge amber">OFF</b></div>
+        <div class="kv"><span>Auto-quarantine</span><b class="badge green">ON · streak 3</b></div>
+        <div class="kv"><span>Retention</span><b class="mono">runs 30d · trash 7d</b></div>
+        <div class="kv"><span>Backups</span><b class="mono">7 · last 20261218-030000-auto</b></div>
+      </div>
+      <div class="t-foot"><span class="small" title="Disabled in the static demo">Settings →</span></div>
+    </div>
+  </section>
+
 </div>
 
     <footer class="footer">
       <span>Powered by <a href="https://tarelgo.com" target="_blank" rel="noopener">TarelGo</a></span>
-      <span class="mono">tarelgo.com · v0.2.0</span>
+      <span class="mono">tarelgo.com · v1.0.0</span>
     </footer>
   </main>
 </div>

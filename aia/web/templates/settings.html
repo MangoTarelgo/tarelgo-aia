@@ -104,6 +104,54 @@
   </table>
 </div>
 
+{# TGF v2.5 §11.2 — Identity: the mandatory footer card of admin settings.
+   There is deliberately NO "Reset ID" button: changing IDs is the exclusive
+   right of the Architector (the Creator) through the loopback-only
+   POST /identity/reset door with creator.key + UID + confirm phrase. #}
+<div class="card">
+  <h2>Identity <span class="muted small">— permanent node IDs (TGF)</span></h2>
+  {% if ident.available %}
+  <table>
+    <tbody>
+    <tr><td>tga_ (this AIA)</td><td class="mono">{{ ident.tga }}</td></tr>
+    <tr><td>tgf_ (federation ID)</td><td class="mono">{{ ident.tgf }}</td></tr>
+    <tr><td>instance_id</td><td class="mono">{{ ident.instance_masked }} <span class="muted small">(masked)</span></td></tr>
+    <tr><td>pubkey fingerprint</td><td class="mono small wrap">{{ ident.fingerprint }} <span class="muted small">({{ ident.fingerprint_short }}…)</span></td></tr>
+    <tr><td>approval.key</td>
+      <td>{% if ident.approval_status == 'ok' %}<span class="badge green">ok</span>
+          {% elif ident.approval_status == 'degraded' %}<span class="badge amber">degraded</span>
+          {% else %}<span class="badge grey">{{ ident.approval_status }}</span>{% endif %}
+        <span class="muted small mono">{{ ident.approval_key_ref }}</span></td></tr>
+    <tr><td>creator.key</td><td>{% if ident.creator_pinned %}<span class="badge green">pinned (offline)</span>{% else %}<span class="badge grey">not pinned</span>{% endif %}
+      <span class="muted small mono">{{ ident.creator_key_ref }}</span></td></tr>
+    <tr><td>Federation membership</td><td>{% if fed.joined %}<span class="badge blue">{{ fed.federation_name }}</span>
+      {% elif fed.mode_core_error %}<span class="badge red">core — available in 2.0</span>
+      {% else %}<span class="badge grey">not joined</span>{% endif %}
+      <span class="muted small mono">mode: {{ ident.mode }}</span></td></tr>
+    </tbody>
+  </table>
+  <div class="row-form" style="margin-top:8px">
+    <form method="post" action="{{ panel }}/settings/identity/backup">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <button class="btn go">Backup identity</button>
+    </form>
+    <span class="muted small">Encrypted with backup.key (AES-256-GCM) into data/backups/ — identity.json + node.key + approval.key in one bundle.</span>
+  </div>
+  {% if ident.identity_backups %}
+  <table>
+    <tbody>
+    {% for b in ident.identity_backups %}<tr><td class="mono small">{{ b }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+  <p class="muted small" title="TGF §2/§4: ID sovereignty. The federation can at most revoke a certificate — never change a node ID.">There is no "Reset ID" button and no routine command. Changing or deleting IDs is the exclusive right of the <b>Architector = the Creator of this AIA</b>: creator.key (offline) + <span class="mono">TARELGO_CREATOR_UID</span> + the confirm phrase, through the loopback-only <span class="mono">POST /identity/reset</span> door. Losing creator.key means losing the ability to change IDs — the node keeps working.</p>
+  {% else %}
+  <p><span class="badge amber">identity unavailable</span></p>
+  <p class="muted small mono wrap">{{ ident.error or 'identity subsystem failed' }}</p>
+  {% endif %}
+</div>
+
 <div class="card">
   <h2>About</h2>
   <p>TarelGo AIA v{{ version }} — an orchestrator for <b>AIA</b> (master), <b>AIKI</b> (worker agents) and <b>NEURO</b> (chat-based reasoning agents).</p>

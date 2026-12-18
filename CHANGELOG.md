@@ -4,6 +4,89 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] — 2026-12-18
+
+### Added — TarelGo Federation Infrastructure (TGF) R1: IDs + federation core (data, no network)
+
+The federation lands as DATA first (TGF spec v2.5, R1). Nothing dials out:
+IDs, the draft federation, certificates, the ledger and the UI exist; the
+network turns on with the AIA 2.0.0 Federation Core.
+
+**Identity — generated once, forever.** `tga_` / `tgf_` (`tga_` + 8 base32)
+and `instance_id` (UUID v4) are generated locally at first start and live in
+`data/identity.json` (`schema_version: 1`, encrypted backups, refuse-to-start
+on a newer schema). `instance_id_hash = base64url(SHA-256(ASCII(UUID)))`;
+`certificate_hash = base64url(SHA-256(canonical_json(cert)))` — canonical JSON:
+sorted keys, no whitespace, UTF-8. Keys, four purposes (P4-1):
+`node.key` (Ed25519, 0600), `approval.key` (Ed25519, server-side, losing it
+degrades instead of blocking — P3-14), `backup.key` (AES-256-GCM over
+identity backups), `creator.key` — OFFLINE with the Creator; only the
+fingerprint of its public half is pinned (TARELGO_CREATOR_PUBKEY/_FILE).
+
+**Architector = the Creator of this AIA.** Changing or deleting IDs is the
+exclusive procedure: creator.key signature over the reset challenge +
+`TARELGO_CREATOR_UID` + the literal confirm phrase ("I understand: this
+changes node identity"). Wrong UID / missing key / bad signature ->
+PermissionError + audit; wrong phrase -> ValueError + audit. The procedure
+backs up, auto-Leaves the federation and mints the NEW identity — recovery
+does not exist by design. `POST /identity/reset` is a LOOPBACK-ONLY door
+(P4-2): non-loopback clients get a bare 404, auth is creator.key + UID,
+never a session or API key. There is NO Reset ID button in the UI. Key
+rotation (never the ID) is dual-signature with a 72h coexistence window
+(`superseded_by`, TARELGO_KEY_COEXISTENCE_HOURS).
+
+**Federation core data.** `federations` / `federation_members` /
+`certificates` / `participants` tables; the unified registry
+(`kind: node | external | federation`); `federation_name` generated at draft
+creation and renameable ONCE (`federation_rename_locked=true` afterwards);
+`federation_core_tga` immutable; the draft carries one core member row and
+one self-signed certificate (Ed25519 over canonical JSON, exactly ONE
+`is_default` among active — a second one is refused 400 + audit); basic
+capability negotiation (intersection, min contract version, empty ->
+refused on accept in 2.0). External members (`tgw_`) are refused in 1.1.0.
+`TARELGO_FEDERATION_MODE=off|preview|core`: off = Local only; preview = the
+federation core data arms; core = the 2.0 kernel — every arm attempt raises
+`available in 2.0` (caught at boot: loud error, the node keeps serving).
+
+**Ledger.** `LedgerBackend` interface + SQLite backend: WAL, single-writer
+queue (the hash chain is stitched inside the writer — concurrent appends
+cannot fork it), SHA-256 chain over canonical JSON, genesis 64 zeros,
+tamper detection, per-record retention (TARELGO_LEDGER_RETENTION_DAYS=90),
+W3C trace ids, `via: direct | gate_ai_proxy` and the 2.0 placeholders
+(`scope`, `goal_id`). Anything but `sqlite` refuses (postgres = R4).
+
+**Transport interfaces, no implementations.** `HubTransport`
+(direct/relay constructible stubs, every call refuses), `mesh` ->
+`MeshUnavailableError` mapped to HTTP 501, `ExternalDoor`,
+`FederationProvider` + `LocalDraftProvider` (local certificates only), and
+the 2.0 `Envelope` dataclass preview (canonical serialization, sign/verify).
+Placeholders tables for 2.0.0 exist empty (revocations, quotas, nonce_cache,
+pkce_sessions) so the 1.1 -> 2.0 migration stays idempotent.
+
+**UI.** The mandatory **Federation Membership** block on the dashboard
+(§11.1): Local only / draft states, Core badge + "Federation founder",
+role/status/cert line, one-time rename (the button disappears forever after
+the first rename), Leave kill-switch, members count. The **Identity** card
+in the settings footer (§11.2): tga_/tgf_/masked instance/fingerprint/
+approval + creator refs, Backup identity (AES-256-GCM into data/backups).
+
+**Plugins.** `tarelgo-hub` (Federation Hub, R2) and `ways-pro` (Ways Hub
+router, R3) ship INSTALLED, DISABLED; enabling is refused with
+"available in 2.0" (kernel gate in `enable()` + `load()`, plus the plugins'
+own on_load refusal — three independent gates). `provider_select` stays
+silent; nothing dials out.
+
+**Env.** The full `TARELGO_*` surface (§12): mode, creator UID/pubkey pin,
+key paths, hub/ways flags (Ways Hub enabled in 1.1.0 is a config error),
+ledger + replay/revocation/discovery budgets. Invalid values fail fast at
+config import.
+
+**Tests.** `tests/test_federation_110.py` — 129 checks, all green: ID model,
+keys/backups, the Architector procedure, rotation, federation data rules,
+ledger chain soundness/completeness + concurrency, transports/modes, the
+plugin gates, the dashboard/settings blocks, the loopback door, and
+property/fuzz sweeps (stdlib json, ID uniqueness, corrupt identity.json).
+
 ## [0.9.99] — 2026-12-18
 
 ### Added — Skills (TarelGo Skill Pack 1.0) + OAuth 2.1 for external agents

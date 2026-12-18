@@ -158,6 +158,105 @@ CREATE TABLE IF NOT EXISTS trash(
   entity TEXT, entity_id INTEGER,
   payload TEXT,                      -- full row as JSON for restore
   purged_after TEXT);
+-- ---------------------------------------------------------------------------
+-- TarelGo Federation Infrastructure (TGF) — AIA 1.1.0 (R1): federation core
+-- DATA + ledger, no network. Placeholder tables for 2.0.0 (revocations,
+-- quotas, nonce_cache, pkce_sessions) exist empty so the 1.1 -> 2.0 schema
+-- migration stays idempotent (TGF spec §1 upgrade + §10 data model).
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS federations(
+  tgf TEXT PRIMARY KEY,
+  federation_name TEXT NOT NULL,     -- generated; rename ONCE -> rename_locked
+  federation_core_tga TEXT NOT NULL, -- the first AIA-founder, immutable
+  federation_renamed_at TEXT,
+  federation_rename_locked INTEGER DEFAULT 0,
+  federation_url TEXT DEFAULT '',    -- empty in 1.1.0 (no network)
+  charter_version INTEGER DEFAULT 1,
+  charter_hash TEXT DEFAULT '',
+  charter_signature TEXT DEFAULT '',
+  trust_anchors TEXT DEFAULT '[]',
+  status TEXT DEFAULT 'draft',       -- draft | active | dissolved
+  created_at TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS federation_members(
+  federation_id TEXT NOT NULL,
+  member_id TEXT NOT NULL,           -- tga_ now; tgw_ (Ways) in 2.0
+  member_kind TEXT DEFAULT 'node',   -- node | external | federation
+  role TEXT DEFAULT 'member',        -- core | member | provider | consumer
+  status TEXT DEFAULT 'candidate',   -- candidate | active | probation | degraded | revoked
+  joined_at TEXT DEFAULT (datetime('now')),
+  PRIMARY KEY(federation_id, member_id));
+CREATE TABLE IF NOT EXISTS certificates(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  federation_id TEXT NOT NULL,
+  tga TEXT NOT NULL,
+  instance_id_hash TEXT DEFAULT '',  -- base64url(SHA-256(ASCII(UUID)))
+  pubkey TEXT DEFAULT '',
+  role TEXT DEFAULT 'member',
+  caps TEXT DEFAULT '{}',            -- JSON: capability set incl. contract_versions
+  quotas TEXT DEFAULT '{}',
+  issued_at TEXT DEFAULT (datetime('now')),
+  expires_at TEXT,
+  signature TEXT DEFAULT '',         -- signature_of_federation (Ed25519, canonical JSON)
+  status TEXT DEFAULT 'active',      -- active | superseded | revoked
+  priority INTEGER DEFAULT 0,
+  is_default INTEGER DEFAULT 0,      -- exactly ONE among active (multi-federation, 2.0)
+  certificate_hash TEXT DEFAULT '',  -- base64url(SHA-256(canonical_json(cert)))
+  created_at TEXT DEFAULT (datetime('now')));
+-- 2.0.0 adds on certificates: superseded_by, ct_log_index (P3-13: not in 1.1.0).
+CREATE TABLE IF NOT EXISTS participants(
+  -- the unified member registry (§5): kind node | external | federation
+  kind TEXT NOT NULL,
+  pid TEXT NOT NULL,                 -- tga_ / tgw_ / tgf_
+  subtype TEXT DEFAULT '',           -- external_client | external_provider | external_agent (reserved)
+  status TEXT DEFAULT 'active',
+  meta TEXT DEFAULT '{}',
+  PRIMARY KEY(kind, pid));
+CREATE TABLE IF NOT EXISTS ledger(
+  -- the append-only federation ledger (aia/ledger.py owns the hash chain)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT DEFAULT (datetime('now')),
+  trace_id TEXT DEFAULT '',          -- W3C trace id
+  request_hash TEXT DEFAULT '',
+  from_ref TEXT DEFAULT '',
+  to_ref TEXT DEFAULT '',
+  federation_id TEXT DEFAULT '',
+  via TEXT DEFAULT '',               -- direct | gate_ai_proxy (Ecosystem Connector)
+  action TEXT DEFAULT '',
+  tokens INTEGER DEFAULT 0,
+  status TEXT DEFAULT '',
+  latency_ms INTEGER DEFAULT 0,
+  retention_days INTEGER DEFAULT 90,
+  scope TEXT DEFAULT '',             -- 2.0 placeholder: approval scope
+  goal_id TEXT DEFAULT '',           -- 2.0 placeholder (with task_id)
+  prev_hash TEXT DEFAULT '',
+  record_hash TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS revocations(          -- 2.0.0 (CRL data; empty in R1)
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reason TEXT DEFAULT '',
+  ts TEXT DEFAULT (datetime('now')),
+  signature TEXT DEFAULT '',
+  revoked_by TEXT DEFAULT '',
+  effective_at TEXT,
+  delta_crl_ref TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS quotas(               -- 2.0.0 (token bucket data)
+  participant_id TEXT PRIMARY KEY,
+  limits TEXT DEFAULT '{}',
+  usage TEXT DEFAULT '{}',
+  window_start TEXT,
+  window_type TEXT DEFAULT 'day',
+  burst_limit INTEGER DEFAULT 0,
+  refill_rate REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS nonce_cache(          -- 2.0.0 (replay protection)
+  peer_id TEXT NOT NULL,
+  nonce TEXT NOT NULL,
+  seq INTEGER DEFAULT 0,
+  expires_at TEXT,
+  PRIMARY KEY(peer_id, nonce));
+CREATE TABLE IF NOT EXISTS pkce_sessions(        -- 2.0.0 (Ways Hub OAuth 2.1)
+  session_id TEXT PRIMARY KEY,
+  code_verifier_enc TEXT DEFAULT '', -- enc or ref (never plaintext)
+  code_challenge TEXT DEFAULT '',
+  expires_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_runs_agent_date ON runs(agent_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_runs_task ON runs(task_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id);
@@ -167,6 +266,13 @@ CREATE INDEX IF NOT EXISTS idx_approvals_run ON approvals(run_id);
 CREATE INDEX IF NOT EXISTS idx_approvals_pending ON approvals(status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_pub_dedup_hash ON pub_dedup(hash);
 CREATE INDEX IF NOT EXISTS idx_pub_dedup_agent_day ON pub_dedup(agent_id, posted_at);
+CREATE INDEX IF NOT EXISTS idx_fed_members ON federation_members(federation_id, status);
+CREATE INDEX IF NOT EXISTS idx_certs_fed ON certificates(federation_id, status);
+CREATE INDEX IF NOT EXISTS idx_certs_default ON certificates(is_default, status);
+CREATE INDEX IF NOT EXISTS idx_ledger_ts ON ledger(ts);
+CREATE INDEX IF NOT EXISTS idx_ledger_trace ON ledger(trace_id);
+CREATE INDEX IF NOT EXISTS idx_ledger_fed ON ledger(federation_id);
+CREATE INDEX IF NOT EXISTS idx_nonce_exp ON nonce_cache(expires_at);
 """
 
 

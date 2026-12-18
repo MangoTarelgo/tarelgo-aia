@@ -182,6 +182,11 @@ class PluginManager:
             row = db.one("SELECT * FROM plugins WHERE name=?", [name])
             if not row:
                 return False, "plugin not discovered — press Rescan"
+            if name in getattr(config, "FEDERATION_CORE_PLUGINS", ()):
+                # defense in depth: even with enabled=1 smuggled into the DB,
+                # the Federation Core plugins never load on a 1.x kernel.
+                return False, (f"part of the Federation Core — available in 2.0 "
+                               f"(this kernel is {config.VERSION})")
             if not row["enabled"]:
                 return False, "plugin is disabled — enable it first"
             try:
@@ -264,6 +269,14 @@ class PluginManager:
             return True, "unloaded"
 
     def enable(self, name: str) -> tuple[bool, str]:
+        # TGF R1 (§1): the Federation Core plugins ship installed but
+        # DISABLED — enabling is refused until the AIA 2.0 kernel. Audited,
+        # loud, and repeatable: the Plugins page shows the exact reason.
+        if name in getattr(config, "FEDERATION_CORE_PLUGINS", ()):
+            reason = (f"part of the Federation Core — available in 2.0 "
+                      f"(this kernel is {config.VERSION}; keep it disabled)")
+            db.event("warn", "plugin", f"enable refused for '{name}': {reason}")
+            return False, reason
         row = db.one("SELECT name FROM plugins WHERE name=?", [name])
         if not row:
             return False, "plugin not discovered"

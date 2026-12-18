@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "0.9.99"
+VERSION = "1.1.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -237,3 +237,86 @@ BREED_ROLES = {
     "aiki": "Hunter (Worker)",
     "neuro": "Advisor (Thinker)",
 }
+
+# ---------------------------------------------------------------------------
+# TarelGo Federation Infrastructure (TGF) — R1 scope, AIA 1.1.0 (TGF spec v2.5 §12).
+# IDs + federation core DATA, no network. Every externally visible flag of
+# this subsystem carries the TARELGO_ prefix (brand policy, v0.9.99+).
+# ---------------------------------------------------------------------------
+
+def _mode(key: str, default: str, allowed: tuple) -> str:
+    val = env(key, default).lower()
+    if val not in allowed:
+        raise ValueError(f"{key}={val!r} is invalid — allowed: {'|'.join(allowed)}")
+    return val
+
+
+def _int(key: str, default: int, lo: int = 0, hi: int = 10 ** 9) -> int:
+    try:
+        return max(lo, min(hi, int(env(key, str(default)))))
+    except ValueError:
+        return default
+
+
+# off  = Local only: IDs are generated, the federation core is not in use.
+# preview = IDs + federation core data (draft federation, certificates,
+#           ledger, UI). Network stays closed: hub.enabled / ways_hub.enabled
+#           are forbidden and tarelgo-hub / ways-pro refuse to enable.
+# core = the AIA 2.0 Federation Core — in 1.1.0 every arm attempt raises
+#        FederationModeError("available in 2.0") (§1 mode table).
+FEDERATION_MODE = _mode("TARELGO_FEDERATION_MODE", "off", ("off", "preview", "core"))
+# R1 ships the two Federation Core plugins installed but disabled; the
+# kernel refuses to enable them until 2.0 (aia/plugins/manager.py).
+FEDERATION_CORE_PLUGINS = ("tarelgo-hub", "ways-pro")
+
+# Identity / keys (§4)
+TARELGO_CREATOR_UID = env("TARELGO_CREATOR_UID")                    # the Architector's UID
+TARELGO_CREATOR_PUBKEY = env("TARELGO_CREATOR_PUBKEY")              # creator.key PUBLIC half (PEM), offline private half
+TARELGO_CREATOR_PUBKEY_FILE = env("TARELGO_CREATOR_PUBKEY_FILE")    # ...or a path to the pinned public PEM
+TARELGO_APPROVAL_KEY_PATH = env("TARELGO_APPROVAL_KEY_PATH", str(DATA_DIR / "approval.key"))
+TARELGO_BACKUP_KEY_PATH = env("TARELGO_BACKUP_KEY_PATH", str(DATA_DIR / "backup.key"))
+TARELGO_KEY_COEXISTENCE_HOURS = _int("TARELGO_KEY_COEXISTENCE_HOURS", 72, 1, 24 * 30)
+TARELGO_CLONE_CHALLENGE_TIMEOUT = _int("TARELGO_CLONE_CHALLENGE_TIMEOUT", 5, 1, 60)
+TARELGO_NTP_SERVERS = env("TARELGO_NTP_SERVERS")                    # 2.0 time sync source list
+
+# Federation references (§12) — read-only context in R1; the generated IDs
+# always win locally, a mismatch is a loud warning, never a silent override.
+TARELGO_TGA = env("TARELGO_TGA")
+TARELGO_FEDERATION = env("TARELGO_FEDERATION")
+TARELGO_FEDERATION_CERT = env("TARELGO_FEDERATION_CERT")
+TARELGO_FEDERATION_ROLE = env("TARELGO_FEDERATION_ROLE")
+TARELGO_FEDERATION_NAME = env("TARELGO_FEDERATION_NAME")            # default name for the draft
+TARELGO_FEDERATION_PUBLISH = env("TARELGO_FEDERATION_PUBLISH", "0") == "1"
+TARELGO_FEDERATION_QUOTAS = env("TARELGO_FEDERATION_QUOTAS")
+TARELGO_CROSS_FED_REVOKE = _mode("TARELGO_CROSS_FED_REVOKE", "local", ("local", "mirror"))
+
+# Hub (2.0) — accepted config, refused execution in R1
+TARELGO_HUB_URL = env("TARELGO_HUB_URL")
+TARELGO_HUB_TRANSPORT = _mode("TARELGO_HUB_TRANSPORT", "direct", ("direct", "relay", "mesh"))
+TARELGO_HUB_DRAIN_SEC = _int("TARELGO_HUB_DRAIN_SEC", 30, 0, 600)
+# Ways Hub (2.0) — enabling in 1.1.0 is a config error (§1 mode table:
+# preview forbids hub.enabled / ways_hub.enabled; core itself arrives in 2.0)
+TARELGO_WAYS_HUB_ENABLED = env("TARELGO_WAYS_HUB_ENABLED", "0") == "1"
+TARELGO_WAYS_HUB_PORT = _int("TARELGO_WAYS_HUB_PORT", 0, 0, 65535)
+TARELGO_WAYS_HUB_PUBLISH = env("TARELGO_WAYS_HUB_PUBLISH", "0") == "1"
+if TARELGO_WAYS_HUB_ENABLED:
+    raise ValueError("TARELGO_WAYS_HUB_ENABLED=1 is forbidden on this kernel: the "
+                     "Ways Hub is part of the AIA 2.0 Federation Core — available in 2.0")
+TARELGO_GATE_AI_PROXY_URL = env("TARELGO_GATE_AI_PROXY_URL")        # Ecosystem Connector (2.0)
+
+# Replay / revocation / discovery (2.0 budgets — the kernel already carries them)
+TARELGO_REPLAY_MAX_AGE = _int("TARELGO_REPLAY_MAX_AGE", 300, 10, 3600)
+TARELGO_REPLAY_MAX_SKEW = _int("TARELGO_REPLAY_MAX_SKEW", 60, 1, 600)
+TARELGO_REVOCATION_CACHE_TTL = _int("TARELGO_REVOCATION_CACHE_TTL", 300, 10, 3600)
+TARELGO_JOIN_RATE_LIMIT = env("TARELGO_JOIN_RATE_LIMIT", "10/min")
+TARELGO_VERIFY_RATE_LIMIT = env("TARELGO_VERIFY_RATE_LIMIT", "60/min")
+TARELGO_REVOCATION_RATE_LIMIT = env("TARELGO_REVOCATION_RATE_LIMIT", "60/min")
+TARELGO_DISCOVERY_MIN_INTERVAL = env("TARELGO_DISCOVERY_MIN_INTERVAL", "30s")
+
+# Ledger + observability (§10, §12)
+TARELGO_LEDGER_BACKEND = env("TARELGO_LEDGER_BACKEND", "sqlite")
+TARELGO_LEDGER_READ_BACKEND = env("TARELGO_LEDGER_READ_BACKEND", "sqlite")
+TARELGO_LEDGER_MIGRATE_MODE = env("TARELGO_LEDGER_MIGRATE_MODE", "auto")
+TARELGO_LEDGER_RETENTION_DAYS = _int("TARELGO_LEDGER_RETENTION_DAYS", 90, 1, 3650)
+TARELGO_SCHEDULER_MAX_WORKERS = _int("TARELGO_SCHEDULER_MAX_WORKERS", 4, 1, 64)
+TARELGO_LOG_LEVEL = _mode("TARELGO_LOG_LEVEL", "audit", ("audit", "security", "debug"))

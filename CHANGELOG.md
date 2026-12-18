@@ -4,6 +4,62 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-19
+
+### Added — Ways Hub: external participants (tgw_) are ON
+
+The Federation can now host EXTERNAL members — external orchestrators of LLM,
+external providers and agents (TGF v2.5 §7-§8). One release, four things that
+really work:
+
+- **tgw_ by invitation only.** The steward (the program owner) issues a
+  one-shot invitation in the panel (that click IS the HITL consent) or via
+  the `ways_invite` action; kinds `external_client` / `external_provider` /
+  `external_agent` (P3-16). The invitation is claimed exactly once and
+  expires; the plaintext token is shown ONCE and never stored (sha256 at
+  rest). Redeeming issues the `tgw_` + the first API key; providers/agents
+  join the hosted federation as external members with a certificate.
+- **Two credential families.** API keys: `kid` + `jkt`, TTL, rotation with a
+  grace window — a SUPERSEDED key used after the window revokes the whole
+  grant (reuse detection). OAuth 2.1 + PKCE: S256 only (plain refused),
+  code_verifier 43-128, code TTL <= 10 min, one-shot, redirect_uri EXACT
+  match; refresh tokens rotate on every use — presenting a rotated one
+  revokes the WHOLE family (and the family id persists across the chain).
+- **The sandbox door.** `POST /ways/v1/door` — a fixed, read-only allowlist
+  (`status`, `federation.info`, `federation.members` masked,
+  `discovery.read`); no fs, no network, no task submission, no plugin exec
+  is reachable by a tgw_. Scopes (`federation:read`, `status:read`,
+  `events:read`) gate every action. Every call lands in the ledger with
+  `via: direct | gate_ai_proxy` (§8; anything else -> refused).
+- **Quotas + revocation.** Per-tgw_ daily cap (persistent `quotas` table) +
+  token bucket (60/min, burst 20), both fail-closed. Revocation
+  (steward/Architector) is a kill-switch: client + keys + token families +
+  federation membership die at once, a `revocations` row and a ledger
+  record are written. Public verify-URL `/ways/v1/verify/{tgw}`.
+- **Discovery.** `/.well-known/tarelgo-ways.json` — opt-in: all ways doors
+  answer `503 ways_closed` unless `TARELGO_FEDERATION_MODE=core` AND
+  `TARELGO_WAYS_HUB_ENABLED=1` (preview keeps its "no network doors"
+  promise).
+- **Panel.** The Federation page grows a **Ways Hub** card: doors state,
+  invite form (kind/redirect/scopes), pending invitations, client table
+  with usage + rotate + revoke, one-time secret view (self-destructs).
+- **Plugin** `ways-pro` v1.3.0 (installed, DISABLED — enable on the Plugins
+  page): `ways_status`, `ways_invite`, `ways_clients`, `ways_revoke`,
+  `ways_ledger`, `ways_test`. provider_select stays silent until routes are
+  configured (the LLM router part is dormant by design).
+- **Tests:** `tests/test_ways_v130_unit.py` (62 checks: invitation
+  lifecycle, kid/jkt/rotation/reuse, PKCE S256 discipline, quotas,
+  revocation, via, allowlist), `tests/test_ways_v130_e2e.py` (24 checks,
+  real HTTP: discovery, redeem, full OAuth flow, refresh-reuse, API-key
+  flow, quotas, revocation, verify-URL, external membership), and
+  `tests/test_plugins_v130.py` (ways-pro: disabled by default, enable ->
+  actions answer).
+
+### Changed
+- VERSION 1.2.0 -> 1.3.0; the R1-era refusal of `TARELGO_WAYS_HUB_ENABLED=1`
+  is retired (that config is now the opt-in flag); the R1 placeholder
+  tables (`pkce_sessions`, `quotas`, `revocations`) now carry live data.
+
 ## [1.2.0] — 2026-12-18
 
 ### Added — Federation Core + TarelGo Hub: the network slice is ON

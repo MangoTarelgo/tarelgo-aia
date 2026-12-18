@@ -258,6 +258,58 @@ CREATE TABLE IF NOT EXISTS pkce_sessions(        -- 2.0.0 (Ways Hub OAuth 2.1)
   code_challenge TEXT DEFAULT '',
   expires_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_runs_agent_date ON runs(agent_id, started_at);
+-- ------------------------------------------------ Ways Hub (v1.3.0, TGF §7) --
+CREATE TABLE IF NOT EXISTS tg_ways_clients(
+  -- external participants (tgw_): issued ONLY through a steward invitation
+  tgw TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,                -- external_client | external_provider | external_agent
+  display_name TEXT DEFAULT '',
+  redirect_uri TEXT DEFAULT '',      -- OAuth 2.1: EXACT-match redirect, empty = OAuth refused
+  scopes TEXT DEFAULT '[]',          -- JSON list; the door refuses anything outside it
+  status TEXT DEFAULT 'active',      -- active | suspended | revoked
+  pubkey TEXT DEFAULT '',            -- optional PEM (external providers)
+  invited_by TEXT DEFAULT 'steward',
+  created_at TEXT,
+  last_seen TEXT DEFAULT '',
+  calls_total INTEGER DEFAULT 0,
+  calls_today INTEGER DEFAULT 0,     -- daily counter (resets by date compare)
+  calls_day TEXT DEFAULT '');        -- 'YYYY-MM-DD' the daily counter belongs to
+CREATE TABLE IF NOT EXISTS tg_ways_invitations(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT UNIQUE NOT NULL,   -- sha256; the plaintext token is shown to the steward exactly once
+  kind TEXT NOT NULL,
+  display_name TEXT DEFAULT '',
+  redirect_uri TEXT DEFAULT '',
+  scopes TEXT DEFAULT '[]',
+  created_by TEXT DEFAULT 'steward',
+  created_at TEXT,
+  expires_at TEXT,
+  used_at TEXT DEFAULT '');          -- one-shot: claimed atomically on redeem
+CREATE TABLE IF NOT EXISTS tg_ways_keys(
+  kid TEXT PRIMARY KEY,              -- public key id of this API key
+  tgw TEXT NOT NULL,
+  key_hash TEXT NOT NULL,            -- sha256; the plaintext key exists only in the redeem answer
+  jkt TEXT DEFAULT '',               -- thumbprint (sha256 of the key material)
+  rotated_from TEXT DEFAULT '',
+  superseded_at TEXT DEFAULT '',     -- set on rotation; grace window counts from here
+  status TEXT DEFAULT 'active',      -- active | superseded | revoked
+  created_at TEXT,
+  expires_at TEXT);
+CREATE TABLE IF NOT EXISTS tg_ways_tokens(
+  jti TEXT PRIMARY KEY,
+  family TEXT NOT NULL,              -- refresh chain id: reuse detection revokes the whole family
+  tgw TEXT NOT NULL,
+  kind TEXT NOT NULL,                -- access | refresh
+  token_hash TEXT NOT NULL,
+  scope TEXT DEFAULT '',
+  status TEXT DEFAULT 'active',      -- active | rotated | revoked | expired
+  created_at TEXT,
+  expires_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_ways_clients_status ON tg_ways_clients(status);
+CREATE INDEX IF NOT EXISTS idx_ways_keys_tgw ON tg_ways_keys(tgw, status);
+CREATE INDEX IF NOT EXISTS idx_ways_tokens_family ON tg_ways_tokens(family, status);
+CREATE INDEX IF NOT EXISTS idx_ways_inv_exp ON tg_ways_invitations(expires_at);
+CREATE INDEX IF NOT EXISTS idx_runs_agent_date ON runs(agent_id, started_at);
 CREATE INDEX IF NOT EXISTS idx_runs_task ON runs(task_id);
 CREATE INDEX IF NOT EXISTS idx_tasks_agent ON tasks(agent_id);
 CREATE INDEX IF NOT EXISTS idx_bindings_agent ON bindings(agent_id);
@@ -301,6 +353,18 @@ def ex(sql: str, params: list | tuple = ()) -> int:
         cur = con.execute(sql, params)
         con.commit()
         return cur.lastrowid or 0
+    finally:
+        con.close()
+
+
+def ex2(sql: str, params: list | tuple = ()) -> int:
+    """Execute write statement, return ROWCOUNT (affected rows) — the
+    atomic-claim primitive (one-shot invitations, nonce claims)."""
+    con = connect()
+    try:
+        cur = con.execute(sql, params)
+        con.commit()
+        return cur.rowcount
     finally:
         con.close()
 

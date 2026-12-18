@@ -341,7 +341,7 @@ def _shutdown():
 
 
 # ------------------------------------------------------------------ routers
-from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge, routes_federation  # noqa: E402
+from . import routes_auth, routes_agents, routes_endpoints, routes_tasks, routes_ops, routes_chat, routes_plugins, routes_ingest, routes_skills, routes_oauth, routes_api, routes_forge, routes_federation, routes_ways  # noqa: E402
 
 prefix = PANEL
 app.include_router(routes_auth.router, prefix=prefix)
@@ -372,3 +372,8 @@ app.include_router(routes_ingest.router)
 # doors (/.well-known + /hub/v1) and the loopback identity doors outside it,
 # plus /hub, /.well-known and /identity in PUBLIC_PATHS and the startup
 # bootstrap + heartbeat scheduler. One import, zero further app edits.
+# TGF 1.3.0: Ways Hub — routes_ways (imported above) registers itself the
+# same way: the steward panel routes under the hidden prefix, the public
+# /ways/v1 doors + /.well-known/tarelgo-ways.json outside it, /ways in
+# PUBLIC_PATHS. The doors stay closed (503 ways_closed) until
+# TARELGO_WAYS_HUB_ENABLED=1 AND TARELGO_FEDERATION_MODE=core.

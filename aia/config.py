@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -299,15 +299,19 @@ TARELGO_CROSS_FED_REVOKE = _mode("TARELGO_CROSS_FED_REVOKE", "local", ("local", 
 TARELGO_HUB_URL = env("TARELGO_HUB_URL")
 TARELGO_HUB_TRANSPORT = _mode("TARELGO_HUB_TRANSPORT", "direct", ("direct", "relay", "mesh"))
 TARELGO_HUB_DRAIN_SEC = _int("TARELGO_HUB_DRAIN_SEC", 30, 0, 600)
-# Ways Hub (2.0) — enabling in 1.1.0 is a config error (§1 mode table:
-# preview forbids hub.enabled / ways_hub.enabled; core itself arrives in 2.0)
+# Ways Hub (v1.3.0, TGF §7-§8) — external participants (tgw_) arrive ONLY
+# through a steward invitation; publication is opt-in (the flag below).
 TARELGO_WAYS_HUB_ENABLED = env("TARELGO_WAYS_HUB_ENABLED", "0") == "1"
-TARELGO_WAYS_HUB_PORT = _int("TARELGO_WAYS_HUB_PORT", 0, 0, 65535)
+TARELGO_WAYS_HUB_PORT = _int("TARELGO_WAYS_HUB_PORT", 0, 0, 65535)   # unused: doors ride the main app
 TARELGO_WAYS_HUB_PUBLISH = env("TARELGO_WAYS_HUB_PUBLISH", "0") == "1"
-if TARELGO_WAYS_HUB_ENABLED:
-    raise ValueError("TARELGO_WAYS_HUB_ENABLED=1 is forbidden on this kernel: the "
-                     "Ways Hub is part of the AIA 2.0 Federation Core — available in 2.0")
-TARELGO_GATE_AI_PROXY_URL = env("TARELGO_GATE_AI_PROXY_URL")        # Ecosystem Connector (2.0)
+TARELGO_WAYS_INVITE_TTL_H = _int("TARELGO_WAYS_INVITE_TTL_H", 72, 1, 24 * 30)
+TARELGO_WAYS_APIKEY_TTL_DAYS = _int("TARELGO_WAYS_APIKEY_TTL_DAYS", 90, 1, 3650)
+TARELGO_WAYS_CODE_TTL_SEC = _int("TARELGO_WAYS_CODE_TTL_SEC", 600, 30, 600)   # spec: <= 10 min
+TARELGO_WAYS_ACCESS_TTL_MIN = _int("TARELGO_WAYS_ACCESS_TTL_MIN", 15, 1, 60)
+TARELGO_WAYS_REFRESH_TTL_DAYS = _int("TARELGO_WAYS_REFRESH_TTL_DAYS", 14, 1, 365)
+TARELGO_WAYS_KEY_GRACE_SEC = _int("TARELGO_WAYS_KEY_GRACE_SEC", 300, 0, 86400)
+TARELGO_WAYS_MAX_CALLS_DAY = _int("TARELGO_WAYS_MAX_CALLS_DAY", 300, 1, 10 ** 6)
+TARELGO_GATE_AI_PROXY_URL = env("TARELGO_GATE_AI_PROXY_URL")        # Ecosystem Connector (§8)
 
 # Replay / revocation / discovery (2.0 budgets — the kernel already carries them)
 TARELGO_REPLAY_MAX_AGE = _int("TARELGO_REPLAY_MAX_AGE", 300, 10, 3600)

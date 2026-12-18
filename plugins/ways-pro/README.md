@@ -1,80 +1,69 @@
-# ways-pro
+# ways-pro — the Ways Hub actions (AIA 1.3.0)
 
-**TarelGo Ways Pro** — the Ways Hub router, Pro, part of the **AIA 2.0.0
-Federation Core** (R3 of the TarelGo Federation Infrastructure, TGF v2.5).
+External participants (`tgw_`) of the TarelGo Federation. **Ships installed
+and disabled** — enable it on the Plugins page.
 
-> **Status in AIA 1.1.0: installed, disabled, refuse-to-enable.**
-> The kernel answers "available in 2.0" to every enable attempt, and the
-> plugin refuses to load on any 1.x kernel. The `provider_select` hook stays
-> silent (`None`) — the kernel's built-in provider OR-chain answers every
-> call. No network code exists in the file; that is the R1 discipline.
+## What it gives you (Action Tree actions)
 
-Ways is how external LLM orchestration (and external clients, `tgw_`)
-reaches the pride without ever seeing a raw key. AIA 1.1.0 already carries
-the API 2.1 `provider_select` decision point in the kernel — this plugin is
-its Pro consumer, dormant until the Ways Hub ships.
-
-## What it does in 2.0
-
-| Piece | Contract (TGF v2.5 §7–§8) |
+| Action | What it does |
 |---|---|
-| Named routes | `{name, kind: openai|gemini|anthropic, base_url, model, key_ref, timeout, params}` — keys live Fernet-encrypted in the `ways_keys_json` secret, referenced by name, never inline |
-| Bindings | per-agent: AIA / AIKI / NEURO, one agent, or `*`; failover chains ("local first, cloud backup", max 3 fallbacks, deduplicated) |
-| `provider_select` | one payload, one chance, zero prompt access; kernel validates every spec defensively; internal security traffic (`meta._internal`) bypasses it |
-| OAuth 2.1 + PKCE | S256 for ALL clients; `code_verifier` 43–128 chars, TTL <= 10 min, one-time; `redirect_uri` exact match; discovery at `/.well-known/tarelgo-ways.json` |
-| API keys | TTL + rotation, `kid`/`jkt`, reuse detection revokes the whole grant |
-| `tgw_` identities | `external_client` / `external_provider` / `external_agent` (reserved), invite-only, per-`tgw_` quotas (token bucket) |
-| Sandbox | separate UID, `python -I`, `data/` 0700, read-only API, loopback/unix-socket network only, internet forbidden, cgroups/`ulimit` CPU+memory caps |
-| Ecosystem Connector | `via: direct | gate_ai_proxy` on ledger + envelope; `tgw_` reaches the federation through Gate AI Proxy without contract changes |
+| `ways_status` | Ways card: doors state, client counts, quotas, routes configured |
+| `ways_invite` | Issue a one-shot steward invitation (`kind`, `redirect_uri`, `scopes`) — the token is shown ONCE |
+| `ways_clients` | List external clients: `tgw_`, kind, status, scopes, usage, active keys |
+| `ways_revoke` | Kill-switch: revoke a grant (client + every key + every token family, ledger + revocations row) |
+| `ways_ledger` | Usage ledger of ways calls (latency, `via=direct\|gate_ai_proxy`) |
+| `ways_test` | Validate the route-table config (data-only, no network) |
 
-## Actions (declared in the manifest)
+## How a tgw_ is born (§7: invitation/HITL only)
 
-| Action | Answer on a 1.x kernel |
-|---|---|
-| `ways_status` | `(False, "ways_status: ways-pro is dormant — available in 2.0 …")` |
-| `ways_test` | `(False, "ways_test: … available in 2.0 …")` |
-| `ways_ledger` | `(False, "ways_ledger: … available in 2.0 …")` |
-| `ways_route` | `(False, "ways_route: … available in 2.0 …")` |
+1. The steward (the program owner) issues an invitation — in the panel
+   (Federation → Ways Hub) or via `ways_invite`. Kinds:
+   `external_client` (plain API consumer), `external_provider` (joins the
+   federation as provider), `external_agent` (joins as consumer).
+2. The token travels to the external party over a SECURE channel.
+3. They redeem it once: `POST /ways/v1/invite/redeem {"invitation": "…"}` →
+   `{tgw_, kind, api_key (shown once), kid, scopes}`.
+4. Providers/agents become external members of the hosted federation
+   automatically (member_kind=external, certificate issued).
 
-Trees that reference these actions validate and journal a clear failure at
-run time — nothing crashes (Plugin API compatibility rules).
+## Credentials (both per spec)
 
-## Hook
+- **API keys**: `kid` + `jkt`, TTL (90 d), rotation with a short grace
+  window — a SUPERSEDED key used after the window = theft: the whole grant
+  is revoked (reuse detection).
+- **OAuth 2.1 + PKCE**: S256 only (plain refused), `code_verifier` 43–128,
+  code TTL ≤ 10 min, one-shot, `redirect_uri` EXACT match; refresh tokens
+  rotate on every use — reuse revokes the WHOLE family.
 
-`provider_select` (declared, API 2.1): returns `None` on a 1.x kernel. In
-2.0 it answers `modify({"provider": spec, "fallbacks": [...]})` from the
-admin's route table. The hook receives no prompt text — the router's
-business is routes, not words.
+## The door (sandbox)
 
-## Permissions (declared)
+`POST /ways/v1/door` with `Authorization: Bearer <api_key|access_token>` and
+`X-TarelGo-Via: direct|gate_ai_proxy` (§8; anything else refused). Body:
+`{"action": "status|federation.info|federation.members|discovery.read",
+"params": {}}`. READ-ONLY allowlist — no fs, no network, no task submission,
+no plugin execution is ever reachable by a tgw_. Every call lands in the
+ledger with `via` and the masked tgw_. Quotas: 300 calls/day per tgw_
+(persistent) + 60/min token bucket (burst 20), both fail-closed.
 
-| Permission | Value | Note |
-|---|---|---|
-| `network` | `[]` | Route targets are declared per route in 2.0; 1.1.0 has no network surface. |
-| `secrets` | `ways_keys_json` | The route key vault (Fernet at rest, set on the Plugins page). |
-| `fs` | `true` | Private data dir `data/plugins/ways-pro/`. |
-| `config` | 8 keys | Routes, bindings, timeouts, OAuth clients, sandbox, Gate AI Proxy switch. |
+## Doors
 
-## Why enabling fails
+- `GET /.well-known/tarelgo-ways.json` — discovery (opt-in)
+- `POST /ways/v1/invite/redeem` — redeem an invitation
+- `POST /ways/v1/oauth/authorize` (JSON, agent flow) / `GET …/authorize`
+  (302, browser flow) — OAuth 2.1 start
+- `POST /ways/v1/oauth/token` — code/verifier + refresh exchange
+- `POST /ways/v1/oauth/revoke` — RFC 7009
+- `GET /ways/v1/verify/{tgw}` — public verify-URL
 
-1. **Kernel, `enable()`** — refused, audited, event-bell warning.
-2. **Kernel, `load()`** — refuses even when `enabled=1` was smuggled into
-   the database.
-3. **Plugin, `on_load()`** — raises `WaysUnavailableError`; the manager
-   rolls back and marks the row `error`.
+All doors answer `503 ways_closed` unless
+`TARELGO_FEDERATION_MODE=core` AND `TARELGO_WAYS_HUB_ENABLED=1`.
 
-## Install
+## Config (`.env`)
 
-Ships in the AIA 1.1.0 distribution under `plugins/ways-pro/` — discovery
-marks it *installed, disabled*. For the standalone plugins repository: copy
-the folder as-is; the tests in `tests/` run offline (`pytest tests/ -q`).
+`TARELGO_WAYS_HUB_ENABLED=1` (opt-in publication), `TARELGO_WAYS_INVITE_TTL_H`,
+`TARELGO_WAYS_APIKEY_TTL_DAYS`, `TARELGO_WAYS_CODE_TTL_SEC`,
+`TARELGO_WAYS_ACCESS_TTL_MIN`, `TARELGO_WAYS_REFRESH_TTL_DAYS`,
+`TARELGO_WAYS_KEY_GRACE_SEC`, `TARELGO_WAYS_MAX_CALLS_DAY`,
+`TARELGO_GATE_AI_PROXY_URL`.
 
-## Upgrade path
-
-AIA 2.0.0 (R3) ships the OAuth surface, the sandbox, the ledger and the
-federated LLM route (an OpenAI-compatible endpoint discovered from
-`tarelgo-hub`). The kernel gate flips from "refuse" to "require
-`TARELGO_FEDERATION_MODE=core`" and this plugin's version moves to 1.0.0.
-
----
-*Инструкция по коммиту (единственная инструкция на русском): этот плагин входит в тот же пакет R1 — коммитьте вместе с ядром одной командой из README пакета `tarelgo-aia-1.1.0-federation` (ветка `feat/tgf-r1-federation-core`).*
+Wire protocol and the security model: [README-WAYS.md](../README-WAYS.md).

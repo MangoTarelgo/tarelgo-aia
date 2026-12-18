@@ -76,6 +76,16 @@ def _feed(ctx: dict) -> dict:
         "creator_enrolled": federation._local_identity().creator_enrolled(),
         "public_key_pem": federation._local_identity().public_key_pem,
     }
+    # v1.3.0: Ways Hub card (external tgw_ participants, §7)
+    try:
+        from .. import ways
+        ctx["ways"] = ways.status()
+        ctx["ways_clients"] = ways.clients() if ways.enabled() else []
+        ctx["ways_invitations"] = ways.list_invitations() if ways.enabled() else []
+    except Exception as exc:  # noqa: BLE001 — the page must always render
+        ctx["ways"] = {"available": False, "error": str(exc)[:160]}
+        ctx["ways_clients"] = []
+        ctx["ways_invitations"] = []
     return ctx
 
 

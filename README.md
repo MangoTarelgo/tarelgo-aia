@@ -134,6 +134,18 @@ membership certificates and an append-only SHA-256 hash-chain ledger.
 
 Wire protocol and the security model: [README-FEDERATION.md](README-FEDERATION.md).
 
+## Ways Hub (1.3.0) — external participants (tgw_)
+
+External orchestrators of LLM, external providers and agents join the
+federation through one-shot steward invitations: API keys (kid/jkt,
+rotation + reuse detection) and OAuth 2.1 + PKCE (S256, one-shot code,
+refresh rotation whose reuse revokes the family). The door
+(`/ways/v1/*`) is a read-only sandbox with per-tgw_ quotas, and every
+call is ledger-recorded with `via=direct|gate_ai_proxy`. Opt-in:
+`TARELGO_WAYS_HUB_ENABLED=1` + core mode, else 503 ways_closed.
+Panel -> Federation -> **Ways Hub**. Wire protocol:
+[README-WAYS.md](README-WAYS.md).
+
 ## Quick Start (15 minutes)
 
 ```bash

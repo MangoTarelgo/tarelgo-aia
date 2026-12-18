@@ -1,0 +1,80 @@
+ЧТО НОВОГО В ЭТОМ ПАКЕТЕ — TarelGo AIA 1.3.0 (Ways Hub, tgw_)
+==============================================================
+Дата сборки: 2026-12-19. База: 1.2.0 (Federation Core + Hub, уже слитая со
+свежей 1.1.0 из репозитория) + новый слой Ways Hub. Всё в одном ZIP.
+
+ЧТО ДОБАВЛЕНО В 1.3.0
+---------------------
+Ways Hub — ВНЕШНИЕ участники Федерации (tgw_, ТЗ §7-§8). Работает:
+
+1. tgw_ ТОЛЬКО по приглашению. Стьюард (= владелец программы) выпускает
+   одноразовое приглашение в панели (Federation -> Ways Hub) или действием
+   ways_invite — этот клик и есть HITL-согласие. Виды: external_client /
+   external_provider / external_agent (P3-16). Приглашение засчитывается
+   ровно один раз и истекает (72 ч по умолчанию); секрет хранится только
+   как SHA-256, открытый текст показывается один раз.
+2. Два вида учётных данных:
+   - API-ключи: kid + jkt, TTL 90 дней, ротация с окном милости 300 с;
+     ПОВТОРНОЕ использование сменённого ключа после окна = кража ->
+     отзывается ВЕСЬ грант (reuse detection).
+   - OAuth 2.1 + PKCE: только S256 (plain -> отказ), code_verifier 43-128,
+     TTL кода <= 10 мин, одноразовый код, redirect_uri ТОЧНОЕ совпадение;
+     refresh-токены ротируются при каждом использовании — повтор старого
+     отзывает ВСЁ семейство токенов (id семейства живёт через всю цепочку).
+3. Песочница-дверь. POST /ways/v1/door — фиксированный read-only белый
+   список (status, federation.info, federation.members (маскированный),
+   discovery.read); никакой fs, сети, задач и запуска плагинов снаружи
+   недостижимы. Каждый вызов попадает в ledger с via=direct|gate_ai_proxy
+   (§8; иное -> отказ).
+4. Квоты + отзыв. На каждый tgw_: дневной лимит (персистентный, 300/день)
+   + token bucket (60/мин, burst 20), оба fail-closed. Отзыв (стьюард или
+   Architector) — kill-switch: клиент + ключи + токены + членство гаснут
+   разом, пишется revocations-строка и запись в ledger. Публичный
+   verify-URL /ways/v1/verify/{tgw}.
+5. Discovery /.well-known/tarelgo-ways.json — opt-in: пока
+   TARELGO_FEDERATION_MODE != core ИЛИ TARELGO_WAYS_HUB_ENABLED != 1,
+   все двери отвечают 503 ways_closed (обещание preview "без сетевых
+   дверей" соблюдено).
+6. Панель: на странице Federation новая карточка **Ways Hub** — состояние
+   дверей, форма приглашения, таблица клиентов (использование, ключи,
+   rotate/revoke), одноразовый показ секрета (самоуничтожается).
+7. Плагин ways-pro v1.3.0 — установлен, ПО УМОЛЧАНИЮ ВЫКЛЮЧЕН (включается
+   на странице Plugins): ways_status, ways_invite, ways_clients,
+   ways_revoke, ways_ledger, ways_test. provider_select молчит, пока не
+   настроены маршруты (LLM-роутер — спящий режим по дизайну).
+
+Всё, что было в 1.2.0, на месте: Hub-сеть (join/handshake, heartbeat,
+discovery, verify-URL, clone-детект, rate-limit), права (создание =
+владелец, вступление = любой экземпляр aia-service), плагины
+tarelgo-hub и diagnostics-station (выключены по умолчанию).
+
+ИСПЫТАНО (всё зелёное)
+----------------------
+- tests/test_ways_v130_unit.py   — 73/73 (приглашения, kid/jkt/ротация/
+  reuse, PKCE-дисциплина, квоты, отзыв, via, белый список)
+- tests/test_ways_v130_e2e.py    — 29/29 (живой HTTP: discovery, redeem,
+  полный OAuth-флоу, refresh-reuse, квоты 429, отзыв, verify-URL, членство)
+- tests/test_plugins_v130.py     — 18/18 (ways-pro: выключен -> включили ->
+  действия отвечают -> выключили)
+- Регрессия 1.2.0: unit 70/70, e2e 29/29, plugins 40/40
+- Старт smoke + scripts/demo_ways.py (живое демо) + scripts/demo_federation.py
+
+КАК ПОЛЬЗОВАТЬСЯ
+----------------
+1) Распаковать ZIP (история git внутри: ветка federation-1.2.0 + коммит
+   1.3.0 поверх тега v1.1.0).
+2) Сеть Федерации: TARELGO_FEDERATION_MODE=core; наружу Хаб: /.well-known +
+   /hub/v1 (см. .env.example).
+3) Внешние участники: TARELGO_WAYS_HUB_ENABLED=1 (+ core). Панель ->
+   Federation -> Ways Hub -> создать приглашение -> передать токен внешней
+   стороне по защищённому каналу -> она вызывает POST /ways/v1/invite/redeem.
+4) Плагины: панель -> Plugins -> включить ways-pro и/или tarelgo-hub,
+   diagnostics-station.
+5) Документация: README-WAYS.md (протокол + модель безопасности),
+   README-FEDERATION.md, CHANGELOG.md ([1.3.0]).
+
+ПУШ В GIT
+---------
+    git remote add origin <ваш GitHub-репозиторий>
+    git push origin federation-1.2.0 main
+либо влейте ветку в main и запушьте одним пушем вместе с тегом.

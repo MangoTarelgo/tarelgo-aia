@@ -126,4 +126,79 @@
     <span>Network doors</span><span>{% if network_on %}<span class="tg-ok">open</span> — /.well-known/tarelgo-hub.json, /hub/v1/*{% else %}<span class="tg-bad">closed</span> (TARELGO_FEDERATION_MODE != core){% endif %}</span>
   </div>
 </div>
+
+<div class="tg-card">
+  <h3>Ways Hub <span class="tg-muted">(external participants, tgw_ — by invitation only)</span>
+    {% if ways.network_open %}<span class="tg-badge tg-external">doors open</span>
+    {% else %}<span class="tg-badge tg-local">doors closed</span>{% endif %}
+  </h3>
+  <div class="tg-kv">
+    <span>Publication</span><span>{% if ways.network_open %}<span class="tg-ok">opted in</span> — /.well-known/tarelgo-ways.json, /ways/v1/*{% else %}<span class="tg-bad">closed</span> — {{ ways.reason or 'TARELGO_WAYS_HUB_ENABLED=1 + TARELGO_FEDERATION_MODE=core' }}{% endif %}</span>
+    <span>External clients</span><span>{{ ways.active_count }} active / {{ ways.clients_count }} total</span>
+    <span>Quota per tgw_</span><span>{{ ways.max_calls_day }} calls/day (persistent) + token bucket (60/min, burst 20)</span>
+    <span>Pending invitations</span><span>{{ ways.invitations_pending }}</span>
+  </div>
+  {% if ways.network_open %}
+  <div class="tg-actions">
+    <form class="tg-form" method="post" action="{{ panel }}/federation/ways/invite">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <select name="kind" title="external_client = API consumer; external_provider = federation provider; external_agent = federation consumer">
+        <option value="external_client">external_client</option>
+        <option value="external_provider">external_provider</option>
+        <option value="external_agent">external_agent</option>
+      </select>
+      <input name="redirect_uri" placeholder="Redirect URI (exact match; required for client/agent)" style="min-width:260px">
+      <input name="scopes" placeholder="Scopes (federation:read status:read events:read)" style="min-width:240px">
+      <input name="display_name" placeholder="Display name (optional)">
+      <button class="btn go tiny" title="One-shot invitation: the external party redeems it once and receives tgw_ + the first API key. The secret is shown exactly once.">Create invitation</button>
+    </form>
+  </div>
+  <p class="tg-muted" style="margin:6px 0 0">Deliver the invitation token to the external party over a secure channel. They redeem it at <span class="mono">POST /ways/v1/invite/redeem</span>; providers/agents become external members of this federation automatically.</p>
+  {% endif %}
+  {% if ways_clients %}
+  <table class="tg-table">
+    <tr><th>tgw_</th><th>Kind</th><th>Status</th><th>Scopes</th><th>Calls today</th><th>Last seen</th><th>Active keys</th><th></th></tr>
+    {% for c in ways_clients %}
+    <tr>
+      <td><code>{{ c.tgw }}</code>{% if c.display_name %} <span class="tg-muted">{{ c.display_name }}</span>{% endif %}</td>
+      <td>{{ c.kind }}</td>
+      <td><span class="tg-st st-{{ c.status }}">{{ c.status }}</span></td>
+      <td class="tg-muted">{{ c.scopes | join(', ') }}</td>
+      <td>{{ c.calls_today }}</td>
+      <td>{{ c.last_seen or '—' }}</td>
+      <td>{{ c.keys_active }}</td>
+      <td>
+        {% if c.status == 'active' %}
+        <form class="tg-form" method="post" action="{{ panel }}/federation/ways/rotate" style="margin:0 6px 0 0" title="Rotate: the old key keeps a grace window — using it after the window revokes the whole grant (reuse detection)">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <input type="hidden" name="tgw" value="{{ c.tgw }}">
+          <input type="hidden" name="kid" value="">
+          <button class="btn tiny">Rotate key</button>
+        </form>
+        <form class="tg-form" method="post" action="{{ panel }}/federation/ways/revoke" style="margin:0" onsubmit="return confirm('Revoke {{ c.tgw }}? Client + every key + every token die at once.')">
+          <input type="hidden" name="_csrf" value="{{ csrf }}">
+          <input type="hidden" name="tgw" value="{{ c.tgw }}">
+          <input type="hidden" name="reason" value="revoked from the panel">
+          <button class="btn danger tiny">Revoke</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% if ways_invitations %}
+  <p class="tg-muted" style="margin:10px 0 4px">Pending invitations (one-shot, expire):</p>
+  <table class="tg-table">
+    <tr><th>Kind</th><th>Created</th><th>Expires</th><th>Redirect</th><th>Scopes</th></tr>
+    {% for i in ways_invitations %}
+    <tr>
+      <td>{{ i.kind }}</td><td>{{ i.created_at }}</td><td>{{ i.expires_at }}</td>
+      <td class="tg-muted"><code>{{ i.redirect_uri or '—' }}</code></td>
+      <td class="tg-muted">{{ i.scopes | join(', ') }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+</div>
 {% endblock %}

@@ -1,82 +1,51 @@
-# tarelgo-hub
+# tarelgo-hub (Plugin API >= 1.2)
 
-**The TarelGo Federation Hub plugin** — Pro, part of the **AIA 2.0.0 Federation Core** (R2–R4 of the TarelGo Federation Infrastructure, TGF v2.5).
+TarelGo Hub / Federation bridge for Action Trees — the plugin face of the
+AIA **1.2.0 Federation Core**. Ships **disabled**: enable it from
+**Settings -> Plugins** once the federation network is on
+(`TARELGO_FEDERATION_MODE=core`).
 
-> **Status in AIA 1.1.0: installed, disabled, refuse-to-enable.**
-> The kernel answers "available in 2.0" to every enable attempt, and the
-> plugin refuses to load on any 1.x kernel. Nothing dials out; the file has
-> no network code at all — that is the R1 discipline.
+## What it does
 
-This plugin is the network half of the federation that AIA 1.1.0 prepares as
-pure data (identity, draft federation, certificates, ledger). Its manifest is
-the **frozen 2.0 contract preview**: the Plugins page already shows what will
-switch on, and the 1.1 -> 2.0 upgrade flips one flag instead of shipping new
-files.
+The federation logic (identity, join handshake, discovery, envelopes,
+replay protection) lives in the kernel (`aia/federation.py`,
+`aia/hub.py`, `aia/hub_client.py`). This plugin only exposes read-mostly
+actions so patrols, AIKI tasks and NEURO agents can react to federation
+state:
 
-## What it does in 2.0
-
-| Piece | Contract (TGF v2.5 §6) |
+| Action | Result |
 |---|---|
-| Join handshake | `hello(tga, instance_id, pubkey, version)` -> `challenge(nonce)` -> `proof(sign)` -> `terms(charter hash)` -> `accept` -> `certificate` |
-| Envelopes | `{version, trace_id (W3C), request_hash, from_tga, to_tga, action, params, idempotency_key, ttl, federation_id, via, signature}` |
-| Replay protection | `max_age <= 300s`, `max_skew <= 60s`, persistent nonce cache, sliding window per peer + monotonic sequence |
-| Discovery | versioned JSON, `ETag / If-None-Match`, polling >= 30s, untrusted input, version negotiation `min(intersection)` |
-| Rate limits | join 10/min (burst 5), verify 60/min (burst 20), discovery 2/min (burst 2), fail-closed |
-| Clone detection | Hub arbiter challenge; the active node stays `active` while it answers; retry 2–3 with backoff; different `instance_id` -> clone |
-| Quotas | token bucket `burst_limit` + `refill_rate`, circuit breaker, `429/503` |
-| Transports | `direct` / `relay` (2.0), `mesh` -> HTTP 501 until R4 |
+| `hub_status` | node tga_, mode, hub role, membership state, ledger integrity, doors open/closed |
+| `hub_federation_info` | name, tgf_, core, hosted-here flag, rename lock |
+| `hub_members` | member count; with the `include_details` config = full roster with roles/status/last-seen |
+| `hub_discovery_refresh` | force-fetch discovery.json from the upstream hub (30 s min interval respected) |
+| `hub_heartbeat` | one signed heartbeat now (error surface: rate_limited, replay, stale_envelope...) |
 
-## Actions (declared in the manifest)
+## Example tree
 
-| Action | Answer on a 1.x kernel |
-|---|---|
-| `hub_status` | `(False, "hub_status: tarelgo-hub is dormant — available in 2.0 …")` |
-| `hub_join` | `(False, "hub_join: … available in 2.0 …")` |
-| `hub_send` | `(False, "hub_send: … available in 2.0 …")` |
-| `hub_peers` | `(False, "hub_peers: … available in 2.0 …")` |
-| `hub_leave` | `(False, "hub_leave: … available in 2.0 …")` |
+```json
+{
+  "op": "THEN",
+  "items": [
+    {"act": "hub_status", "params": {}},
+    {"act": "notify_admin", "params": {"message": "Federation check done"}}
+  ]
+}
+```
 
-Trees that reference these actions validate and journal a clear failure at
-run time — per the Plugin API compatibility rules, nothing crashes.
+## Security
 
-## Permissions (declared)
-
-| Permission | Value | Note |
-|---|---|---|
-| `network` | `[]` | The Hub host of `TARELGO_HUB_URL` is pinned here in 2.0. |
-| `secrets` | `hub_client_key` | The 2.0 join credential (Fernet at rest, set on the Plugins page). |
-| `fs` | `true` | Private data dir `data/plugins/tarelgo-hub/` (nonce cache, discovery cache). |
-| `config` | 8 keys | Hub URL, transport, federation id, rate limits, drain window, clone timeout. |
-
-## Why enabling fails
-
-Three independent gates, so the 2.0 surface can never come alive by
-accident on a 1.x kernel:
-
-1. **Kernel, `enable()`** — refused, audited, event-bell warning:
-   `part of the Federation Core — available in 2.0 (this kernel is 1.1.0…)`.
-2. **Kernel, `load()`** — refuses even when `enabled=1` was smuggled into
-   the database directly.
-3. **Plugin, `on_load()`** — raises `HubUnavailableError`; the manager rolls
-   the registration back and marks the row `error`.
+- No `permissions.network`, no secrets, no fs — the plugin cannot move
+  federation state by itself; privileged flows (join/leave/rename/reset)
+  stay in the admin panel and the loopback Architector doors.
+- The kernel signs every heartbeat with the node Ed25519 key; the plugin
+  never touches keys.
 
 ## Install
 
-Ships in the AIA 1.1.0 distribution under `plugins/tarelgo-hub/` — discovery
-marks it *installed, disabled*. There is nothing to configure; the config
-keys are the 2.0 knobs, shown greyed on the Plugins page.
+Ships bundled with TarelGo AIA 1.2.0 (`plugins/tarelgo-hub/`). Or drop the
+folder into your `plugins/` directory and enable it on the Plugins page.
 
-For the standalone plugins repository: copy the folder as-is; the tests in
-`tests/` run offline (`pytest tests/ -q`).
+## License
 
-## Upgrade path
-
-AIA 2.0.0 (R2) ships the transport implementations (direct/relay), the join
-handshake and the Hub panels. The kernel gate flips from "refuse" to
-"require `TARELGO_FEDERATION_MODE=core`", the discovery document appears at
-`/.well-known/tarelgo-federation.json`, and this plugin's version moves to
-1.0.0. IDs, the draft federation and certificates created in 1.1.0 are kept
-as-is — `tga_`, `tgf_`, `instance_id` and `federation_core_tga` never change.
-
----
-*Инструкция по коммиту (единственная инструкция на русском): создайте ветку `feat/tgf-r1-federation-core`, добавьте файлы этого пакета в репозиторий `tarelgo-aia` одним коммитом: `git checkout -b feat/tgf-r1-federation-core && git add -A && git commit -m "feat(tgf): AIA 1.1.0 — IDs + federation core (R1), plugins tarelgo-hub/ways-pro installed, disabled" && git push -u origin feat/tgf-r1-federation-core`.*
+MIT — (c) 2026 TarelGo ecosystem.

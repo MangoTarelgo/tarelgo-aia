@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% set nav = 'fed' %}
+{% block title %}Federation — TarelGo AIA{% endblock %}
+{% block body %}
+<style>
+  .tg-card{border:1px solid var(--line,#2a2f3a);border-radius:10px;padding:16px 18px;margin:0 0 16px;background:var(--card,#171b23)}
+  .tg-card h3{margin:0 0 10px;font-size:15px;letter-spacing:.02em}
+  .tg-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:12px;font-weight:600;margin-left:8px}
+  .tg-core{background:#1d7a46;color:#eafff2}.tg-member{background:#3157a6;color:#eaf1ff}
+  .tg-external{background:#6b5d1f;color:#fffbe8}.tg-local{background:#3a4150;color:#e8ecf3}
+  .tg-ok{color:#42d98c}.tg-bad{color:#ff7a76}.tg-muted{color:#8b94a7;font-size:13px}
+  .tg-kv{display:grid;grid-template-columns:180px 1fr;gap:6px 14px;font-size:14px}
+  .tg-kv code{word-break:break-all}
+  .tg-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+  .tg-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  .tg-form input{padding:7px 10px;border-radius:8px;border:1px solid var(--line,#2a2f3a);background:var(--bg,#10131a);color:inherit;min-width:230px}
+  table.tg-table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+  .tg-table th,.tg-table td{padding:7px 10px;border-bottom:1px solid var(--line,#2a2f3a);text-align:left}
+  .tg-st{padding:1px 8px;border-radius:999px;font-size:12px}
+  .st-active{background:#1d7a46;color:#eafff2}.st-probation{background:#8a6d1b;color:#fff8df}
+  .st-degraded{background:#7a4b1d;color:#ffeadd}.st-revoked,.st-left{background:#3a4150;color:#c9d0dc}
+  .st-candidate{background:#3157a6;color:#eaf1ff}
+</style>
+<div class="tg-card">
+  <h3>Federation Membership
+    {% if fed.state == 'joined' %}
+      {% if fed.is_core %}<span class="tg-badge tg-core">Core</span>
+      {% else %}<span class="tg-badge tg-member">Member</span>{% endif %}
+      <span class="tg-muted">{{ 'local hub (this node hosts it)' if fed.is_local else 'remote hub: ' + fed.hub_url }}</span>
+    {% else %}<span class="tg-badge tg-local">Local only</span>{% endif %}
+  </h3>
+  {% if fed.state == 'joined' %}
+    <div class="tg-kv">
+      <span>Federation</span><span><b>{{ fed.federation_name }}</b></span>
+      <span>tgf_</span><span><code>{{ fed.tgf }}</code></span>
+      <span>Your node</span><span><code>{{ fed.tga }}</code> · role: {{ fed.role }} · status: {{ fed.status }}</span>
+      <span>Core (founder)</span><span><code>{{ fed.federation_core_tga }}</code>{% if fed.is_core %} — this node is the federation founder{% endif %}</span>
+      <span>Joined</span><span>{{ fed.joined_at }}</span>
+      <span>Members</span><span>{{ fed.members_count }}</span>
+      <span>Rename</span><span>{% if fed.rename_locked %}locked (renamed once){% else %}available — one time only{% endif %}</span>
+    </div>
+    <div class="tg-actions">
+      <a class="btn" href="{{ panel }}/federation/certificate.json">Download certificate</a>
+      <a class="btn" href="{{ panel }}/federation" title="verify via the hub verify-URL">Verify</a>
+      {% if fed.is_local and not fed.rename_locked %}
+      <form class="tg-form" method="post" action="{{ panel }}/federation/rename">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input name="name" placeholder="New federation name (one-time)" required>
+        <button class="btn">Rename federation</button>
+      </form>
+      {% endif %}
+      <form class="tg-form" method="post" action="{{ panel }}/federation/leave"
+            onsubmit="return confirm('Leave the federation? The node returns to Local only.')">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <button class="btn danger">Leave federation</button>
+      </form>
+    </div>
+  {% else %}
+    <p class="tg-muted" style="margin:4px 0 10px">No federation membership. IDs are generated locally and immutable.</p>
+    <div class="tg-kv">
+      <span>Your node tga_</span><span><code>{{ fed.tga }}</code></span>
+      <span>Mode</span><span>{{ fed_mode }} (TARELGO_FEDERATION_MODE)</span>
+    </div>
+    <div class="tg-actions">
+      <form class="tg-form" method="post" action="{{ panel }}/federation/create">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input name="name" placeholder="Federation name (optional — generated otherwise)">
+        <button class="btn">Create federation</button>
+      </form>
+      {% if network_on %}
+      <form class="tg-form" method="post" action="{{ panel }}/federation/join">
+        <input type="hidden" name="_csrf" value="{{ csrf }}">
+        <input name="hub_url" placeholder="Hub URL (copy of aia-service on the internet)" required>
+        <input name="display_name" placeholder="Display name (optional)">
+        <button class="btn">Join federation</button>
+      </form>
+      {% else %}
+      <span class="tg-muted">Joining is disabled: TARELGO_FEDERATION_MODE={{ fed_mode }} (set core) or TARELGO_HUB_ENABLED=0.</span>
+      {% endif %}
+    </div>
+    <p class="tg-muted" style="margin-top:8px">The owner of an aia-service copy creates a federation; any other owner may join it through the Hub. IDs never change — only the Architector (creator.key + UID + confirm) can reset identity.</p>
+  {% endif %}
+</div>
+
+{% if fed.state == 'joined' %}
+<div class="tg-card">
+  <h3>Members ({{ fed.members_count }})</h3>
+  <table class="tg-table">
+    <tr><th>Node</th><th>Kind</th><th>Role</th><th>Status</th><th>Name</th><th>Joined</th><th>Last seen</th></tr>
+    {% for m in fed.members %}
+    <tr>
+      <td><code>{{ m.member_id }}</code>{% if m.member_id == fed.federation_core_tga %} <span class="tg-badge tg-core">core</span>{% endif %}</td>
+      <td>{{ m.member_kind }}</td><td>{{ m.role }}</td>
+      <td><span class="tg-st st-{{ m.status }}">{{ m.status }}</span></td>
+      <td>{{ m.display_name }}</td><td>{{ m.joined_at }}</td><td>{{ m.last_seen or '—' }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<div class="tg-card">
+  <h3>Identity <span class="tg-muted">(immutable, backup before touching anything)</span></h3>
+  <div class="tg-kv">
+    <span>tga_</span><span><code>{{ identity.tga }}</code></span>
+    <span>tgf_</span><span><code>{{ identity.tgf or 'not joined' }}</code></span>
+    <span>instance_id</span><span><code>{{ identity.instance_id[:8] }}-****-{{ identity.instance_id[-4:] }}</code></span>
+    <span>Fingerprint</span><span><code>{{ identity.fingerprint }}</code></span>
+    <span>Creator key</span><span>{{ 'enrolled (offline creator.key)' if identity.creator_enrolled else 'not enrolled — enroll from loopback to enable ID reset' }}</span>
+    <span>Ledger</span><span>{% if ledger_ok %}<span class="tg-ok">hash chain OK</span>{% else %}<span class="tg-bad">hash chain BROKEN</span>{% endif %}</span>
+    <span>Transport</span><span>{{ transport }}{% if transport == 'mesh' %} <span class="tg-bad">(refused in 1.x)</span>{% endif %}</span>
+  </div>
+  <div class="tg-actions">
+    <form method="post" action="{{ panel }}/federation/backup">
+      <input type="hidden" name="_csrf" value="{{ csrf }}">
+      <button class="btn">Backup identity (encrypted)</button>
+    </form>
+  </div>
+</div>
+
+<div class="tg-card">
+  <h3>Hub</h3>
+  <div class="tg-kv">
+    <span>Role</span><span>{{ 'server — this node IS a TarelGo Hub' if hub_role == 'server' else 'client — joins remote hubs' }}</span>
+    <span>Upstream hub</span><span><code>{{ hub_url or '—' }}</code></span>
+    <span>Network doors</span><span>{% if network_on %}<span class="tg-ok">open</span> — /.well-known/tarelgo-hub.json, /hub/v1/*{% else %}<span class="tg-bad">closed</span> (TARELGO_FEDERATION_MODE != core){% endif %}</span>
+  </div>
+</div>
+{% endblock %}

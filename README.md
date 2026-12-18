@@ -112,6 +112,28 @@ Plugin contract: [docs/PLUGIN_API.md](docs/PLUGIN_API.md).
 
 ---
 
+## Federation & TarelGo Hub (1.2.0)
+
+Any copy of AIA can now be a **TarelGo Hub**. Its owner creates a federation
+(one click — the owner alone holds that right), and any other aia-service
+copy on the internet **joins** it through a signed handshake (Ed25519:
+hello -> challenge -> proof -> accept -> certificate). Members keep the
+membership alive with signed heartbeats, discover each other, verify
+certificates through a public verify-URL — and can leave at any time
+(kill-switch). The data model carries `tga_` / `tgf_` identities, signed
+membership certificates and an append-only SHA-256 hash-chain ledger.
+
+- Panel -> **Federation** — create, rename (exactly once), join, leave,
+  download the certificate, encrypted identity backup.
+- `/.well-known/tarelgo-hub.json` — the public door other owners join with
+  (forward `/hub/*` and `/.well-known/*` through your reverse proxy).
+- `TARELGO_FEDERATION_MODE`: `preview` (data only, default) / `core`
+  (the Hub network is on) / `off`.
+- Plugins **tarelgo-hub** and **diagnostics-station** ship installed but
+  DISABLED — enable them on the Plugins page when you want the actions.
+
+Wire protocol and the security model: [README-FEDERATION.md](README-FEDERATION.md).
+
 ## Quick Start (15 minutes)
 
 ```bash

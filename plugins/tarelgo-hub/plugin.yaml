@@ -1,67 +1,37 @@
 name: tarelgo-hub
-version: 0.9.0
-api: ">=2.0"
-description: >
-  The TarelGo Federation Hub (Pro, AIA 2.0.0 / R2): join handshake
-  (hello -> challenge -> proof -> terms -> accept -> certificate), versioned
-  discovery with ETag polling, signed envelopes with replay protection and
-  rate limits, clone detection with the Hub arbiter. Ships INSTALLED and
-  DISABLED in AIA 1.1.0 (TGF R1): the kernel refuses to enable it with
-  "available in 2.0", and the plugin itself refuses to load on any 1.x
-  kernel. The manifest below is the frozen 2.0 contract preview — it exists
-  so the Plugins page can show what will switch on in 2.0 and so the 1.1 ->
-  2.0 upgrade flips one flag instead of shipping new files.
+version: 1.2.0
+api: ">=1.2"
+description: "TarelGo Hub / Federation actions for Action Trees: federation state, member list, hub discovery, signed heartbeat. Ships disabled — enable from the Plugins page."
 entry: plugin.py
-priority: 200
-on_failure: fail-closed
-default_on: false
-provides_ui_config: false
 permissions:
-  # 2.0.0 pins the Hub host of TARELGO_HUB_URL here; 1.1.0 has no network
-  # surface at all — the empty list is the honest declaration.
   network: []
-  secrets:
-  - hub_client_key
-  fs: true
+  secrets: []
+  fs: false
   approvals: false
   tasks: false
   pride: false
   ingest: false
   config:
-    - {key: hub_url, title: "Hub URL (2.0)", default: "",
-       tip: "The federation Hub endpoint (TARELGO_HUB_URL). Read in 1.1.0, never dialed: the network arms only in AIA 2.0."}
-    - {key: hub_transport, title: "Transport: direct | relay | mesh", default: "direct",
-       tip: "TARELGO_HUB_TRANSPORT. mesh is refused with HTTP 501 even in 2.0 until the mesh topology ships (R4)."}
-    - {key: hub_federation_id, title: "tgf_ to join", default: "",
-       tip: "The federation ID this node joins in 2.0. Empty in 1.1.0 — the local draft federation keeps its own tgf_ from identity.json."}
-    - {key: hub_join_rate, title: "Join rate limit", default: "10/min",
-       tip: "Join handshake budget (TARELGO_JOIN_RATE_LIMIT). Fail-closed: over budget = refusal, not a wait."}
-    - {key: hub_verify_rate, title: "Verify rate limit", default: "60/min",
-       tip: "Certificate verify budget (TARELGO_VERIFY_RATE_LIMIT)."}
-    - {key: hub_drain_sec, title: "Drain window, seconds", default: "30",
-       tip: "TARELGO_HUB_DRAIN_SEC: on shutdown the transport drains in-flight envelopes up to this window before closing."}
-    - {key: hub_clone_challenge_timeout, title: "Clone challenge timeout, s", default: "5",
-       tip: "TARELGO_CLONE_CHALLENGE_TIMEOUT: an active node stays active if it answers the challenge within this window; retries 2-3 with backoff."}
-    - {key: hub_allow_unsafe_preview, title: "Allow 1.x load (test rigs only)", default: "0",
-       tip: "Must stay 0. Setting it to 1 still refuses: the 2.0 surface cannot run on a 1.x kernel. The flag exists so audits see the attempt."}
+  - {key: include_details, title: "Include member details in results", default: "0", tip: "1 = hub_members lists every member with role/status; 0 = counts only"}
 actions:
-  - name: hub_status
-    description: "Hub readiness card: transport kind, mode, rates, clone timeout — 'available in 2.0' while the kernel is 1.x."
-    function: action_hub_status
-  - name: hub_join
-    description: "Join handshake against TARELGO_HUB_URL (2.0): hello/challenge/proof/terms/accept -> certificate. Refused on 1.x."
-    function: action_hub_join
-  - name: hub_send
-    description: "Send one signed envelope (2.0): W3C trace id, request hash, idempotency key, TTL, replay protection. Refused on 1.x."
-    function: action_hub_send
-  - name: hub_peers
-    description: "Federation member list from discovery (2.0, ETag polling >= 30s). Refused on 1.x."
-    function: action_hub_peers
-  - name: hub_leave
-    description: "Kill switch: leave the federation and revoke the certificate (2.0). Refused on 1.x."
-    function: action_hub_leave
-events:
-  - custom.tarelgo.hub.join
-  - custom.tarelgo.hub.send
-  - custom.tarelgo.hub.leave
-  - custom.tarelgo.hub.clone
+- name: hub_status
+  description: "Federation + hub status of this node: mode, membership state, hub role, ledger integrity."
+  function: action_hub_status
+- name: hub_federation_info
+  description: "Details of the federation this node hosts or joined (name, tgf_, core, rename lock)."
+  function: action_hub_federation_info
+- name: hub_members
+  description: "List federation members (tga_, role, status, last seen)."
+  function: action_hub_members
+- name: hub_discovery_refresh
+  description: "Fetch discovery.json from the upstream hub (respects the 30 s min interval)."
+  function: action_hub_discovery_refresh
+- name: hub_heartbeat
+  description: "Send one signed heartbeat to the upstream hub now."
+  function: action_hub_heartbeat
+priority: 500
+hooks: []
+events: []
+on_failure: fail-open
+default_on: false
+provides_ui_config: false

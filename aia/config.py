@@ -14,7 +14,7 @@ def env(key: str, default: str = "") -> str:
     return os.getenv(key, default).strip()
 
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 ECOSYSTEM_URL = "https://tarelgo.com"
 ECOSYSTEM_NAME = "TarelGo"
 
@@ -264,10 +264,15 @@ def _int(key: str, default: int, lo: int = 0, hi: int = 10 ** 9) -> int:
 #           are forbidden and tarelgo-hub / ways-pro refuse to enable.
 # core = the AIA 2.0 Federation Core — in 1.1.0 every arm attempt raises
 #        FederationModeError("available in 2.0") (§1 mode table).
-FEDERATION_MODE = _mode("TARELGO_FEDERATION_MODE", "off", ("off", "preview", "core"))
-# R1 ships the two Federation Core plugins installed but disabled; the
-# kernel refuses to enable them until 2.0 (aia/plugins/manager.py).
-FEDERATION_CORE_PLUGINS = ("tarelgo-hub", "ways-pro")
+# v1.2.0: preview is the safe default (local federation data, NO network
+# doors); core turns the TarelGo Hub network on (/.well-known + /hub/v1).
+FEDERATION_MODE = _mode("TARELGO_FEDERATION_MODE", "preview", ("off", "preview", "core"))
+# v1.2.0: the federation plugins (tarelgo-hub, diagnostics-station) ship
+# installed but DISABLED (default_on: false) and are enabled by the owner
+# on the Plugins page. The 1.1.0 draft-era enable blocklist is gone: this
+# kernel IS the Federation Core. (The empty tuple keeps any external
+# references import-safe.)
+FEDERATION_CORE_PLUGINS = ()
 
 # Identity / keys (§4)
 TARELGO_CREATOR_UID = env("TARELGO_CREATOR_UID")                    # the Architector's UID

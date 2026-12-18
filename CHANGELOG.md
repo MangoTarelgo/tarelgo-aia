@@ -4,6 +4,78 @@ All notable changes to **TarelGo AIA** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project aims to follow [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] — 2026-12-18
+
+### Added — Federation Core + TarelGo Hub: the network slice is ON
+
+The 1.1.0 data layer (IDs, draft federation, certificates, ledger) now talks.
+One release, three things that really work:
+
+- **Hub network.** Any aia-service copy anywhere on the internet can host a
+  federation (`TARELGO_FEDERATION_MODE=core`): the public doors
+  `/.well-known/tarelgo-hub.json` + `/hub/v1/*` — join handshake
+  (hello -> challenge -> proof -> accept), signed heartbeat/leave envelopes
+  (Ed25519 over canonical JSON; replay protection: max age + clock skew +
+  persistent per-peer nonce cache), versioned discovery with ETag, member
+  docs, public verify-URLs, token-bucket rate limits (fail-closed), clone
+  detection (409 clone_conflict + ledger record), `mesh` -> 501.
+- **Federation rights.** CREATE = the program owner only (the panel session
+  IS the owner; the founder's tga_ becomes federation_core_tga forever; the
+  name may be renamed exactly ONCE). JOIN = any other owner (the panel
+  button, or headless `TARELGO_HUB_JOIN_URL` at startup): the certificate is
+  verified against the core key the hub itself published BEFORE it is
+  stored, a signed heartbeat keeps the membership alive every 60 s,
+  discovery polls at most every 30 s, leaving is a kill-switch that always
+  works — locally even when the hub is unreachable.
+- **Identity v2.** `identity.json` schema_version 2 (migrated in place, IDs
+  preserved); the Architector ID reset = creator.key signature over a
+  one-shot challenge + `TARELGO_CREATOR_UID` + the literal confirm phrase,
+  loopback-only, encrypted backup taken first; creator enrollment stores
+  only the public-key fingerprint.
+- **Plugins** (installed, DISABLED by default — enable on the Plugins page):
+  `tarelgo-hub` (hub_status, hub_federation_info, hub_members,
+  hub_discovery_refresh, hub_heartbeat) and `diagnostics-station`
+  (the Station/Radar address book of LLM providers with economical pings:
+  min interval, daily fuse, TTL cache, 429 backoff, stop-crank, export
+  without secrets).
+- **Tests:** `tests/test_federation_v120_unit.py` (70 checks),
+  `tests/test_federation_v120_e2e.py` (29 checks, TWO REAL nodes over HTTP),
+  `tests/test_plugins_v120.py` (40 checks), `scripts/demo_federation.py`
+  (a live 2-node demo). The draft-era `tests/test_federation_110.py` is
+  superseded and removed.
+
+### Fixed (found by the merge acceptance run)
+- **Hub doors are now really closed outside core mode.** The read doors
+  (`/.well-known/tarelgo-hub.json`, `/hub/v1/discovery.json`,
+  `/hub/v1/members/{tga}.json`, `/hub/v1/verify/{tga}`) answered 200 in
+  preview/off mode, leaking the node's keys and endpoints — the promised
+  mode table says preview = data only, NO network doors. Every public door
+  (read AND write) now answers `503 hub_closed` while
+  `TARELGO_FEDERATION_MODE != core` (or `TARELGO_HUB_ENABLED=0`),
+  fail-closed, nothing leaks.
+- **The federation plugins can actually be enabled.** The 1.1.0 draft-era
+  blocklist (`FEDERATION_CORE_PLUGINS` in `enable()` + `load()`) refused
+  `tarelgo-hub` with "available in 2.0" — but 1.2.0 IS the Federation Core
+  kernel. The gate is retired; the plugins still ship disabled
+  (`default_on: false`) and the owner enables them on the Plugins page.
+- **diagnostics-station manifest matches kernel policy.** The kernel
+  action-name rule (`^[a-z][a-z0-9_]{1,39}$`) rejects dotted names, so the
+  manifest could not even parse; the 14 actions are renamed
+  `station.*` -> `station_*` (manifest, plugin help text, README).
+
+### Changed
+- `aia/identity.py`, `aia/federation.py`, `aia/web/routes_federation.py`
+  replaced by the 1.2.0 cores (a superset: the 1.1.0 entry points —
+  `identity.ensure()/view()`, `federation.ensure()/view()/create_draft()/
+  leave()`, the draft-era panel forms and the loopback JSON door — keep
+  working through a documented compatibility layer).
+- VERSION 1.1.0 -> 1.2.0; `TARELGO_FEDERATION_MODE` default `off` ->
+  `preview` (data only, no doors; `core` opens the Hub network).
+- The dashboard Federation block and the Settings Identity block keep their
+  1.1.0 layout and now render live 1.2.0 data; a **Federation** nav item
+  opens the full admin page (create / rename-once / join / leave /
+  certificate / identity backup).
+
 ## [1.1.0] — 2026-12-18
 
 ### Added — TarelGo Federation Infrastructure (TGF) R1: IDs + federation core (data, no network)

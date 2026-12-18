@@ -26,6 +26,10 @@ app = FastAPI(title="TarelGo AIA", version=config.VERSION,
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 PANEL = "/" + config.ADMIN_PATH
+# v1.1.0 fix: routes_ops renders the uptime readout from BOOT_TS; the tag
+# shipped without this constant (the panel could not even boot). Defined at
+# import time — the process start is the boot.
+BOOT_TS = time.time()
 PUBLIC_PATHS = {"/health", "/static", "/favicon.ico", "/ingest", "/.well-known",
                 "/identity"}  # /identity/reset is a LOOPBACK-ONLY door (P4-2):
                               # the endpoint itself 404s any non-loopback client.
@@ -363,7 +367,8 @@ app.include_router(routes_api.router)
 # v0.5.0: the public ingest door lives OUTSIDE the hidden panel — one
 # token-gated endpoint that forwards inbound webhooks to plugin hooks.
 app.include_router(routes_ingest.router)
-# TGF 1.1.0: federation panel routes (draft/rename/leave, identity backup)
-# + the loopback-only identity door (POST /identity/reset, creator.key auth).
-app.include_router(routes_federation.router, prefix=prefix)
-app.include_router(routes_federation.loopback_router)
+# TGF 1.2.0: Federation Core + Hub — routes_federation (imported above)
+# registers itself: the panel router under the hidden prefix, the public hub
+# doors (/.well-known + /hub/v1) and the loopback identity doors outside it,
+# plus /hub, /.well-known and /identity in PUBLIC_PATHS and the startup
+# bootstrap + heartbeat scheduler. One import, zero further app edits.

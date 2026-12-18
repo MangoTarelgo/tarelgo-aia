@@ -1,0 +1,64 @@
+ЧТО НОВОГО В ЭТОМ ПАКЕТЕ — TarelGo AIA 1.2.0 (Federation Core + Hub)
+=====================================================================
+Дата сборки: 2026-12-19. База: свежая 1.1.0 из репозитория (тег v1.1.0),
+в неё влит весь федеративный слой 1.2.0. Всё в одном ZIP, как договорились.
+
+ЧТО ВНУТРИ
+----------
+- Версия поднята до 1.2.0 (aia/config.py, aia/__init__.py, CHANGELOG).
+- TarelGo Hub: публичные двери /.well-known/tarelgo-hub.json и /hub/v1/*
+  (join: hello -> challenge -> proof -> accept; подписанные heartbeat/leave;
+  discovery с ETag; verify-URL; clone-детект; rate-limit; mesh -> 501).
+- Права: СОЗДАТЬ федерацию может только владелец (панель = владелец),
+  ВСТУПИТЬ может любая копия aia-service в интернете (кнопка в панели или
+  TARELGO_HUB_JOIN_URL при старте).
+- TARELGO_FEDERATION_MODE: off / preview (по умолчанию — только данные,
+  двери закрыты) / core (сеть Хама включена).
+- Два плагина УСТАНОВЛЕНЫ и ПО УМОЛЧАНИЮ ВЫКЛЮЧЕНЫ (default_on: false),
+  включаются на странице Plugins:
+    * tarelgo-hub          — hub_status, hub_federation_info, hub_members,
+                             hub_discovery_refresh, hub_heartbeat;
+    * diagnostics-station  — адресная книга провайдеров (Station/Radar),
+                             14 действий station_* (список, эко-пинг,
+                             стоп-кран, история, отчёт, экспорт без секретов).
+- Новая страница панели: Federation (создать / переименовать один раз /
+  вступить / выйти / сертификат / бэкап личности) + пункт меню Federation.
+
+ИСПЫТАНО (всё зелёное)
+----------------------
+- Стартовый smoke: приложение поднимается, панель отвечает, identity и
+  federation работают, в preview все двери закрыты (503 hub_closed).
+- tests/test_federation_v120_unit.py  — 70/70
+- tests/test_federation_v120_e2e.py   — 29/29 (ДВА РЕАЛЬНЫХ узла по HTTP)
+- tests/test_plugins_v120.py          — 40/40
+- Живая проверка плагинов: по умолчанию выключены -> вызов действия отказом;
+  enable() -> действия отвечают; disable() -> снова отказ. 12/12.
+- scripts/demo_federation.py — живое демо двух узлов (join, heartbeat,
+  discovery, leave).
+
+ЧТО ПОЧИНЕНО ПРИ СЛИЯНИИ (см. CHANGELOG, раздел Fixed в [1.2.0])
+----------------------------------------------------------------
+1. Двери чтения Хаба отвечали 200 вне режима core (утечка ключей) — теперь
+   вне core всё закрыто (503 hub_closed).
+2. Черновой запрет включения федеративных плагинов ("available in 2.0")
+   убран: 1.2.0 и ЕСТЬ ядро Федерации. Плагины выключены, но включаются.
+3. Действия diagnostics-station переименованы station.* -> station_* под
+   правило имён действий ядра (манифест иначе не парсился).
+
+КАК ПОЛЬЗОВАТЬСЯ
+----------------
+1) Распаковать ZIP, далее как обычно: pip install -r requirements.txt,
+   python -m aia.web.app (или install.sh). Данные — в data/.
+2) Панель -> Federation: создать федерацию (владелец) или вступить в чужую
+   (URL хаба). Сеть включается переменной TARELGO_FEDERATION_MODE=core
+   (+ TARELGO_HUB_ENABLED=1, TARELGO_HUB_URL для клиента — см. .env.example).
+3) Панель -> Plugins: включить tarelgo-hub и/или diagnostics-station.
+4) Полная документация сети: README-FEDERATION.md; история: CHANGELOG.md.
+
+ПУШ В GIT
+---------
+История git в пакете сохранена (ветка federation-1.2.0 поверх тега v1.1.0):
+распакуйте, в папке выполните:
+    git remote add origin <ваш GitHub-репозиторий>
+    git push origin federation-1.2.0 main
+либо влейте federation-1.2.0 в main и запушьте одним пушем вместе с тегом.

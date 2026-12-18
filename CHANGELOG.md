@@ -198,6 +198,37 @@ Ingest `tarelgo-ingest/1.0`):
 - the v099 suite grows to 112 checks, ALL GREEN — including the discovery
   document shape, the no-admin-leak rule and the brand header.
 
+### Added — tarelgo-desk, the agent's coding desk (plugin #57)
+
+The thick plugin an external coding agent (Z.ai — or any TGS-5 OAuth
+client) moves INTO, so coding happens inside AIA with all paths preserved:
+
+- **the address book** (`desk_book` op=add/update/get/list/remove): every
+  repo, path, service and document as a stable slug (kind repo/dir/service/
+  doc/host/other, url, branch, tags, notes); on first load a bundled
+  TarelGo project map installs into an EMPTY book (marked `bundled-seed`,
+  admin edits always win, `seed=false` disables);
+- **the devlog** (`desk_log` op=append/tail/search): a per-project session
+  journal in one fs-jailed JSONL stream, retention-capped per slug,
+  torn tails skipped;
+- **handoff briefs** (`desk_handoff` op=save/show): entry + recent devlog +
+  note + next steps folded into a brief file (last N kept per slug) — and
+  **`desk_recall`**, the fresh-session loader that hands the whole context
+  back: the agent stops being a goldfish;
+- **`desk_status`**: every entry with last activity and STALE flags.
+
+Data only — no network, no secrets, nothing executed; refs to repos stay
+data, the hands remain `tarelgo-github`/`files-io`. Every path crosses
+`ctx.data_path()` plus a base-in-parents re-check; atomic writes; caps on
+every field; brand lines `[tarelgo:desk]` + `tarelgo:desk:v1`; events
+`custom.tarelgo.desk.{book.changed,log.appended,handoff.saved}`. The
+plugin README carries the agent self-release & fork playbook (fine-grained
+PAT scoped to the agent's own repos, deploy key for the fork clone,
+GitHub App later) — the dangerous push itself stays behind
+tarelgo-github's execute-on-approve HITL. Trail examples: morning recall
+and evening handoff. Suite: `plugins/tarelgo-desk/tests/` — 29 checks,
+ALL GREEN.
+
 ### Fixed — the plugin-count drift: one number everywhere
 
 The catalog story had three disagreeing numbers: README said "51 bundled
@@ -212,7 +243,7 @@ snake_case), so the three plugins could not even be discovered — written,
 shipped, yet invisible to the panel. The plugins now follow the kernel
 contract (lowercase keys everywhere: manifests, `ctx.secret()`, docs,
 tests; bridge-side env names such as `TARELGO_BRIDGE_WX_TOKEN` are a
-different namespace and stay untouched), all 56 manifests parse again, and
+different namespace and stay untouched), all 57 manifests parse again, and
 the official-plugins pack copy is fixed in lockstep. Fixed at the root:
 
 - `PluginManager.catalog()` — the DB-free manifest catalog, the single
@@ -223,8 +254,8 @@ the official-plugins pack copy is fixed in lockstep. Fixed at the root:
   `POST /api/v1/me` reports `plugins` too; the TGS-5 discovery document
   advertises the new scope automatically;
 - README (both mentions) and the PLUGINS.md catalog synchronized to the
-  real manifest count (56 — the max/wechat/whatsapp adapters finally have
-  catalog rows);
+  real manifest count (57 with the new `tarelgo-desk` — the
+  max/wechat/whatsapp adapters finally have catalog rows);
 - drift-guard tests: `tests/test_plugins.py` fails when README/PLUGINS.md
   numbers or catalog rows disagree with the manifests on disk; the v099
   suite fails when the door's count disagrees — a stale number is now a
